@@ -119,6 +119,7 @@ export default function EarningsScreen() {
   const [amount, setAmount] = useState('');
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const sheetRef = useRef<BottomSheet>(null);
 
@@ -196,6 +197,7 @@ export default function EarningsScreen() {
     setSelectedBank(null);
     setAccountNumber('');
     setResolvedName(null);
+    setVerifyError(null);
     setAmount('');
     // Otherwise reopening the sheet shows last time's search still
     // applied, over a list that looks like it is missing most banks.
@@ -245,6 +247,7 @@ export default function EarningsScreen() {
   const pickBank = (bank: Bank) => {
     setSelectedBank(bank);
     setResolvedName(null);
+    setVerifyError(null);
     setWithdrawStep('details');
   };
 
@@ -252,13 +255,20 @@ export default function EarningsScreen() {
     if (!selectedBank || accountNumber.length < 10) return;
     setVerifying(true);
     setResolvedName(null);
+    setVerifyError(null);
+    // Said on screen either way. A failed lookup used to only reach the
+    // console, so the button stopped spinning and nothing else happened.
+    const notFound = 'We could not verify that account. Check the number and the bank, then try again.';
     try {
       const resolved = await apiService.resolveBankAccount(accountNumber, selectedBank.code);
       if (resolved.resolved && resolved.accountName) {
         setResolvedName(resolved.accountName);
+      } else {
+        setVerifyError(notFound);
       }
     } catch (error) {
-      console.error('Error resolving account:', error);
+      console.warn('Error resolving account:', error);
+      setVerifyError(notFound);
     } finally {
       setVerifying(false);
     }
@@ -574,6 +584,7 @@ export default function EarningsScreen() {
               onChangeText={(text) => {
                 setAccountNumber(text);
                 setResolvedName(null);
+                setVerifyError(null);
               }}
               keyboardType="number-pad"
               maxLength={10}
@@ -587,6 +598,7 @@ export default function EarningsScreen() {
               variant="outline"
               style={{ marginTop: 10 }}
             />
+            {!!verifyError && <Text style={styles.inputError}>{verifyError}</Text>}
             {resolvedName && (
               <View style={styles.resolvedRow}>
                 <Icon name="check-circle" size={16} color={colors.success} />
