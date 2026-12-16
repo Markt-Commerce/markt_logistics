@@ -55,6 +55,10 @@ function initials(name: string): string {
 }
 
 function labelFor(tx: WalletTransaction): string {
+  // A transfer that did not go through is credited back as an adjustment
+  // (markt_python app/wallet/services.py). "Adjustment" alone does not tell
+  // a rider their withdrawal bounced and the money is safe.
+  if (tx.description?.startsWith('Withdrawal failed')) return 'Withdrawal returned';
   return (
     REFERENCE_LABELS[tx.referenceType] ??
     tx.description ??
@@ -349,7 +353,13 @@ export default function EarningsScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
       >
-        <EarningsSummary transactions={transactions} />
+        {/* Not before the first load: an empty list here reads as "you
+            earned nothing this week" to a rider who was just paid. */}
+        {loading ? (
+          <ActivityIndicator color={colors.primary} style={styles.summaryLoading} />
+        ) : (
+          <EarningsSummary transactions={transactions} />
+        )}
 
         {/* Two tabs, not two stacked lists. Withdrawals and activity are
             alternative views of the same money, and stacked they meant
@@ -376,7 +386,7 @@ export default function EarningsScreen() {
                       active && styles.segmentCountTextOn,
                     ]}
                   >
-                    {count}
+                    {loading ? '–' : count}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -633,6 +643,7 @@ export default function EarningsScreen() {
 }
 
 const styles = StyleSheet.create({
+  summaryLoading: { height: 180 },
   // The safe-area inset is painted in the container's own colour. White
   // put a white band above the orange hero, which the shopper wallet does
   // not have -- there the colour runs under the status bar.
