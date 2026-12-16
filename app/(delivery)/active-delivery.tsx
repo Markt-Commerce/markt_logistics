@@ -58,14 +58,22 @@ export default function ActiveDeliveryScreen() {
         setCarrying([]);
       }
 
-      setCurrent(target);
-      setAssignment(null);
-      setRun(null);
+      // Fetch first, then swap. Clearing before the fetch rendered the
+      // empty state ("Nothing active here") for a beat after every step a
+      // rider slid through, and re-mounted the map underneath it.
       if (target?.kind === 'order') {
-        setAssignment(await apiService.getAssignmentDetails(target.id));
+        const next = await apiService.getAssignmentDetails(target.id);
+        setRun(null);
+        setAssignment(next);
       } else if (target?.kind === 'run') {
-        setRun(await apiService.getRunDetail(target.id));
+        const next = await apiService.getRunDetail(target.id);
+        setAssignment(null);
+        setRun(next);
+      } else {
+        setAssignment(null);
+        setRun(null);
       }
+      setCurrent(target);
     } catch (error) {
       console.error('Error loading active delivery:', error);
     } finally {
