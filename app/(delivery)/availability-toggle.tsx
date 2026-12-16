@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -96,7 +96,9 @@ export default function DashboardMapScreen() {
   const [tab, setTab] = useState<'orders' | 'runs'>('orders');
   const [acting, setActing] = useState(false);
   const sheetRef = useRef<BottomSheet>(null);
-  const snapPoints = useMemo(() => ['20%', '52%', '88%'], []);
+  // The top stop leaves the online/offline pill showing: it is the one
+  // control on this screen a rider needs whatever the sheet is doing.
+  const snapPoints = useMemo(() => ['20%', '52%', '80%'], []);
 
   // How full the rider is. A delivery still counts while it is being
   // carried and stops counting once it is COMPLETED -- the same test the
@@ -401,7 +403,7 @@ export default function DashboardMapScreen() {
 
   return (
     <View style={styles.container}>
-      <LiveMap stops={pins} />
+      <LiveMap stops={pins} bottomInset={0.52} />
 
 
       <SafeAreaView style={styles.topOverlay} edges={['top']} pointerEvents="box-none">
@@ -448,7 +450,7 @@ export default function DashboardMapScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <TouchableOpacity onPress={closePreview} style={styles.backRow}>
-              <MaterialIcons name="arrow-back" size={18} color={colors.textSecondary} />
+              <Icon name="arrow-back" size={18} color={colors.textSecondary} />
               <Text style={styles.backText}>Back</Text>
             </TouchableOpacity>
 
@@ -491,7 +493,7 @@ export default function DashboardMapScreen() {
                       <Image source={{ uri: selection.item.sellerImage }} style={styles.offerThumb} />
                     ) : (
                       <View style={[styles.offerThumb, styles.offerThumbEmpty]}>
-                        <MaterialIcons name="storefront" size={16} color={colors.textSecondary} />
+                        <Icon name="storefront" size={16} color={colors.textSecondary} />
                       </View>
                     )}
                     <View style={{ flex: 1 }}>
@@ -511,7 +513,7 @@ export default function DashboardMapScreen() {
 
                   <View style={styles.offerStop}>
                     <View style={[styles.offerThumb, styles.offerThumbEmpty]}>
-                      <MaterialIcons name="place" size={16} color={colors.textSecondary} />
+                      <Icon name="place" size={16} color={colors.textSecondary} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.offerStopLabel}>DROP OFF</Text>
@@ -700,7 +702,7 @@ export default function DashboardMapScreen() {
                       >
                         <View style={styles.jobHead}>
                           <View style={styles.jobBadge}>
-                            <MaterialIcons name="two-wheeler" size={14} color={colors.textSecondary} />
+                            <Icon name="two-wheeler" size={14} color={colors.textSecondary} />
                             <Text style={styles.jobBadgeText}>Single order</Text>
                           </View>
                           <Text style={styles.jobPay}>{money(order.estimatedEarnings)}</Text>
@@ -735,7 +737,7 @@ export default function DashboardMapScreen() {
                       >
                         <View style={styles.jobHead}>
                           <View style={styles.jobBadge}>
-                            <MaterialIcons name="local-shipping" size={14} color={colors.textSecondary} />
+                            <Icon name="local-shipping" size={14} color={colors.textSecondary} />
                             <Text style={styles.jobBadgeText}>
                               {run.order_count} {run.order_count === 1 ? 'drop' : 'drops'}
                             </Text>
@@ -897,7 +899,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   jobMeta: { ...typography.caption, color: colors.textSecondary, flex: 1 },
-  jobAction: { ...typography.caption, fontWeight: '700', color: colors.primary },
+  jobAction: { ...typography.caption, fontWeight: '700', color: colors.primaryText },
   previewSheet: { paddingHorizontal: 20, paddingTop: 4 },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 14 },
   backText: { ...typography.secondary, color: colors.textSecondary },
@@ -964,6 +966,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     lineHeight: 17,
   },
-  previewValueStrong: { ...typography.subtitle, color: colors.primary },
+  previewValueStrong: { ...typography.subtitle, color: colors.primaryText },
   previewActions: { flexDirection: 'row', gap: 12, marginTop: 20, marginBottom: 12 },
 });

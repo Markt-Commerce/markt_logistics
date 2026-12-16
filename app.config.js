@@ -6,13 +6,13 @@ module.exports = {
   expo: {
     // Display name: home screen label and the default store listing title.
     // The slug stays as-is -- it is what links this project to EAS.
-    name: 'Logistics',
+    name: 'Markt Rider',
     slug: 'markt-logistics',
     version: '1.0.0',
     orientation: 'portrait',
     icon: './assets/images/icon.png',
     scheme: 'marktlogistics',
-    userInterfaceStyle: 'automatic',
+    userInterfaceStyle: 'light',
     ios: {
       supportsTablet: true,
       // Required for an iOS build at all, and it is what the APNs
@@ -31,7 +31,7 @@ module.exports = {
       // no build error, no runtime error, nothing in a log.
       googleServicesFile: './google-services.json',
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
+        backgroundColor: '#E94C2A',
         foregroundImage: './assets/images/android-icon-foreground.png',
         backgroundImage: './assets/images/android-icon-background.png',
         monochromeImage: './assets/images/android-icon-monochrome.png',

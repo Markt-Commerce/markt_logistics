@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon, { type IconName } from '../../components/Icon';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -30,7 +30,7 @@ import { DeliveryPartner } from '../../types';
  * way out.
  */
 
-const VEHICLES: { value: string; label: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
+const VEHICLES: { value: string; label: string; icon: IconName }[] = [
   { value: 'BIKE', label: 'Bike', icon: 'two-wheeler' },
   { value: 'CAR', label: 'Car', icon: 'directions-car' },
   { value: 'VAN', label: 'Van', icon: 'local-shipping' },
@@ -105,7 +105,7 @@ export default function EditProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+          <Icon name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Your details</Text>
         <View style={{ width: 22 }} />
@@ -142,7 +142,7 @@ export default function EditProfileScreen() {
                   accessibilityState={{ selected: chosen }}
                   accessibilityLabel={option.label}
                 >
-                  <MaterialIcons
+                  <Icon
                     name={option.icon}
                     size={20}
                     color={chosen ? colors.primary : colors.textSecondary}
@@ -202,5 +202,5 @@ const styles = StyleSheet.create({
   },
   vehicleChosen: { borderColor: colors.primary, backgroundColor: colors.primaryMuted },
   vehicleText: { ...typography.caption, color: colors.textSecondary },
-  vehicleTextChosen: { color: colors.primary, fontWeight: '700' },
+  vehicleTextChosen: { color: colors.primaryText, fontWeight: '700' },
 });

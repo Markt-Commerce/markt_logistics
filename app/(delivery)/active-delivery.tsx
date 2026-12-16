@@ -1,11 +1,11 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActiveDeliverySheet from '../../components/ActiveDeliverySheet';
 import EmptyState from '../../components/EmptyState';
 import LiveMap from '../../components/LiveMap';
-import { colors } from '../../components/theme';
+import { colors, radius, shadow, typography } from '../../components/theme';
 import apiService from '../../services/api';
 import { Assignment, DeliveryStop, RunDetail } from '../../types';
 import { assignmentToStops, runToStops } from '../../utils/deliveryStops';
@@ -20,20 +20,51 @@ import { assignmentToStops, runToStops } from '../../utils/deliveryStops';
  */
 export default function ActiveDeliveryScreen() {
   const router = useRouter();
-  const { kind, id } = useLocalSearchParams<{ kind: 'order' | 'run'; id: string }>();
+  const params = useLocalSearchParams<{ kind?: 'order' | 'run'; id?: string }>();
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [run, setRun] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // No synchronous setState before the first `await` here -- `loading`
-  // already initializes to true, so this doesn't need one.
+  // Opened from the Delivering tab there is no kind/id -- only a card on
+  // Find work passes one. This screen used to read that as "nothing to
+  // show" and told a rider with a parcel on the bike that they were not
+  // carrying anything. Without params it now finds their work itself.
+  const [carrying, setCarrying] = useState<Assignment[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [current, setCurrent] = useState<{ kind: 'order' | 'run'; id: string } | null>(null);
+
   const load = useCallback(async () => {
     try {
-      if (kind === 'order') {
-        setAssignment(await apiService.getAssignmentDetails(id));
-      } else if (kind === 'run') {
-        setRun(await apiService.getRunDetail(id));
+      let target: { kind: 'order' | 'run'; id: string } | null =
+        params.kind && params.id ? { kind: params.kind, id: params.id } : null;
+
+      if (!target) {
+        // A run first: it is the bigger job, and a rider on one cannot
+        // also be carrying single orders past the cap.
+        const [activeRun, assignments] = await Promise.all([
+          apiService.getActiveRun().catch(() => null),
+          apiService.getActiveAssignments().catch(() => [] as Assignment[]),
+        ]);
+        const inHand = assignments.filter((a) => a.logisticalStatus !== 'COMPLETED');
+        setCarrying(inHand);
+        if (activeRun?.run_id) {
+          target = { kind: 'run', id: activeRun.run_id };
+        } else if (inHand.length) {
+          const chosen = inHand.find((a) => a.assignmentId === picked) ?? inHand[0];
+          target = { kind: 'order', id: chosen.assignmentId };
+        }
+      } else {
+        setCarrying([]);
+      }
+
+      setCurrent(target);
+      setAssignment(null);
+      setRun(null);
+      if (target?.kind === 'order') {
+        setAssignment(await apiService.getAssignmentDetails(target.id));
+      } else if (target?.kind === 'run') {
+        setRun(await apiService.getRunDetail(target.id));
       }
     } catch (error) {
       console.error('Error loading active delivery:', error);
@@ -41,13 +72,15 @@ export default function ActiveDeliveryScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [kind, id]);
+  }, [params.kind, params.id, picked]);
 
-  useEffect(() => {
-    // Standard fetch-on-mount, not the anti-pattern this rule targets.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  // On focus, not on mount: a tab stays mounted, so a delivery finished
+  // or accepted elsewhere never showed up here until a pull to refresh.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -111,7 +144,7 @@ export default function ActiveDeliveryScreen() {
     onRefresh: handleRefresh,
   };
 
-  if (kind === 'order' && assignment) {
+  if (current?.kind === 'order' && assignment) {
     stops = assignmentToStops(assignment, {
       onStatusUpdate: async (status) => {
         await apiService.updateAssignmentStatus(assignment.assignmentId, status);
@@ -129,10 +162,18 @@ export default function ActiveDeliveryScreen() {
         }),
     });
     headerTitle = assignment.sellerName || `Order #${assignment.orderId.slice(0, 8)}`;
-    headerSubtitle = assignment.pickupAddress ?? undefined;
+    // Where they are going now: the shop until the parcel is collected,
+    // then the buyer. It said the shop's address all the way to the door.
+    const collected = ['PICKED_UP', 'EN_ROUTE_TO_DROPOFF', 'DELIVERED_PENDING_QR', 'COMPLETED'].includes(
+      assignment.logisticalStatus ?? ''
+    );
+    headerSubtitle =
+      (collected
+        ? assignment.dropoffAddress && `To ${assignment.dropoffAddress}`
+        : assignment.pickupAddress && `Pick up at ${assignment.pickupAddress}`) || undefined;
     reference = assignment.orderNumber;
     parcel = assignment.items;
-  } else if (kind === 'run' && run?.run_id) {
+  } else if (current?.kind === 'run' && run?.run_id) {
     const runId = run.run_id;
     stops = runToStops(run, {
       onArrive: async (sellerId) => {
@@ -161,13 +202,11 @@ export default function ActiveDeliveryScreen() {
   }
 
   if (stops.length === 0) {
-    // Two ways to land here, and they mean different things. Arriving
-    // with an id and finding nothing means the delivery is over. Arriving
-    // with no id at all means the rider tapped the tab, which is now a
-    // permanent destination rather than something you are pushed into --
-    // telling them their delivery "may have already been completed" when
-    // they never had one is answering a question nobody asked.
-    const idle = !id;
+    // Two ways to land here. A target that came back empty means that
+    // delivery is over. No target at all means the rider has nothing in
+    // hand -- telling them a delivery "may have already been completed"
+    // when they never had one answers a question nobody asked.
+    const idle = !current;
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <EmptyState
@@ -190,7 +229,32 @@ export default function ActiveDeliveryScreen() {
   // bottom safe-area inset for the sheet content).
   return (
     <View style={styles.container}>
-      <LiveMap stops={stops} />
+      <LiveMap stops={stops} bottomInset={0.45} />
+      {/* Two single orders at once is allowed, so the tab needs a way
+          between them. Only when the tab found the work itself -- a card
+          on Find work already said which one it meant. */}
+      {carrying.length > 1 && current?.kind === 'order' && (
+        <SafeAreaView style={styles.switcherWrap} edges={['top']} pointerEvents="box-none">
+          <View style={styles.switcher}>
+            {carrying.map((a) => {
+              const on = a.assignmentId === current.id;
+              return (
+                <Pressable
+                  key={a.assignmentId}
+                  onPress={() => setPicked(a.assignmentId)}
+                  style={[styles.switchTab, on && styles.switchTabOn]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                >
+                  <Text style={[styles.switchText, on && styles.switchTextOn]} numberOfLines={1}>
+                    {a.sellerName || a.orderNumber || 'Order'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </SafeAreaView>
+      )}
       <ActiveDeliverySheet
         headerTitle={headerTitle}
         headerSubtitle={headerSubtitle}
@@ -205,4 +269,19 @@ export default function ActiveDeliveryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  switcherWrap: { position: 'absolute', top: 0, left: 0, right: 80 },
+  switcher: {
+    flexDirection: 'row',
+    gap: 4,
+    margin: 16,
+    padding: 4,
+    borderRadius: radius + 4,
+    backgroundColor: colors.background,
+    alignSelf: 'flex-start',
+    ...shadow,
+  },
+  switchTab: { paddingHorizontal: 12, height: 32, borderRadius: radius, justifyContent: 'center', maxWidth: 150 },
+  switchTabOn: { backgroundColor: colors.textPrimary },
+  switchText: { ...typography.caption, fontWeight: '600', color: colors.textSecondary },
+  switchTextOn: { color: '#fff' },
 });

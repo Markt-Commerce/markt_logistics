@@ -40,7 +40,7 @@ export function assignmentToStops(assignment: Assignment, ctx: AssignmentStopsCo
     // What the tap means, not what the state is called. A rider who has
     // not done this before was given a button labelled with a status and
     // left to work out whether it was safe to press yet.
-    pickupHint = 'Head to the shop. Tap this when you get there, and the shop is told you have arrived.';
+    pickupHint = 'Head to the shop. Slide this when you get there, and the shop is told you have arrived.';
   } else if (step === 'ARRIVED_PICKUP') {
     pickupActionLabel = 'Slide to confirm pickup';
     pickupAction = () => ctx.onStatusUpdate('PICKED_UP');
@@ -73,11 +73,11 @@ export function assignmentToStops(assignment: Assignment, ctx: AssignmentStopsCo
   if (step === 'PICKED_UP') {
     dropoffActionLabel = 'Slide when you set off';
     dropoffAction = () => ctx.onStatusUpdate('EN_ROUTE_TO_DROPOFF');
-    dropoffHint = 'You have the parcel. Tap this when you set off and the buyer can follow you in.';
+    dropoffHint = 'You have the parcel. Slide this when you set off and the buyer can follow you in.';
   } else if (step === 'EN_ROUTE_TO_DROPOFF') {
     dropoffActionLabel = 'Slide when you arrive';
     dropoffAction = () => ctx.onStatusUpdate('DELIVERED_PENDING_QR');
-    dropoffHint = 'Tap this at the door. The buyer gets their delivery code the moment you do.';
+    dropoffHint = 'Slide this at the door. The buyer gets their delivery code the moment you do.';
   } else if (step === 'DELIVERED_PENDING_QR') {
     dropoffActionLabel = 'Slide to confirm delivery';
     dropoffAction = async () => ctx.onGoToPodConfirm();
@@ -159,7 +159,7 @@ export function runToStops(run: RunDetail, ctx: RunStopsContext): DeliveryStop[]
     if (stop.status === 'pending') {
       primaryActionLabel = 'Slide when you arrive';
       onPrimaryAction = () => ctx.onArrive(stop.seller_id);
-      hint = 'Tap this at the shop. Stops can be done in any order -- take whichever is nearest.';
+      hint = 'Slide this at the shop. Stops can be done in any order -- take whichever is nearest.';
     } else if (stop.status === 'arrived') {
       primaryActionLabel = 'Slide to confirm pickup';
       onPrimaryAction = () => ctx.onConfirmPickup(stop.seller_id);

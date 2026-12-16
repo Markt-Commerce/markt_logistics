@@ -14,7 +14,7 @@
  * inside a task rather than a place you go.
  */
 
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import { Tabs } from 'expo-router';
 import React from 'react';
 
@@ -46,7 +46,7 @@ export default function DeliveryLayout() {
         options={{
           title: 'Find work',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons name="explore" size={size} color={color} />
+            <Icon name="explore" size={size} color={color} />
           ),
         }}
       />
@@ -55,7 +55,7 @@ export default function DeliveryLayout() {
         options={{
           title: 'Delivering',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons name="two-wheeler" size={size} color={color} />
+            <Icon name="two-wheeler" size={size} color={color} />
           ),
         }}
       />
@@ -64,7 +64,7 @@ export default function DeliveryLayout() {
         options={{
           title: 'Earnings',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons name="account-balance-wallet" size={size} color={color} />
+            <Icon name="account-balance-wallet" size={size} color={color} />
           ),
         }}
       />
@@ -73,7 +73,7 @@ export default function DeliveryLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons name="person" size={size} color={color} />
+            <Icon name="person" size={size} color={color} />
           ),
         }}
       />
@@ -87,8 +87,8 @@ export default function DeliveryLayout() {
       {/* Steps inside a task, not places. Reachable by push, absent from
           the bar -- a rider scanning a customer's code should not be one
           mis-tap from the earnings screen. */}
-      <Tabs.Screen name="pod-scan" options={{ href: null }} />
-      <Tabs.Screen name="report-failure" options={{ href: null }} />
+      <Tabs.Screen name="pod-scan" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="report-failure" options={{ href: null, tabBarStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

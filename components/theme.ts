@@ -1,23 +1,27 @@
-// Design tokens ported from markt_mobile's "Kinetic Minimalist" system --
-// see ../UI_UX_DESIGN_GUIDE.md for the source values. Light theme only for
-// this pass; dark mode is a deliberate follow-up, not done here.
+// Design tokens, kept in step with markt_mobile/theme/tokens.ts (light) so
+// the rider app and the buyer app read as one product. Light only: the app
+// is pinned to light in app.config.js until a dark set exists here.
 
 export const colors = {
   primary: '#E94C2A',
   primaryMuted: '#FDF2EF',
-  secondary: '#000000',
+  // Orange as a word or an icon. #E94C2A on white is 3.8:1 -- a fine
+  // button, a poor sentence -- so text uses the darker one.
+  primaryText: '#B8371B',
+  secondary: '#09090B',
   background: '#FFFFFF',
   surface: '#F4F4F5',
   surfaceDim: '#D4D4D8',
   border: '#E4E4E7',
   borderLight: '#F4F4F5',
-  textPrimary: '#000000',
-  textSecondary: '#71717A',
-  textMuted: '#A1A1AA',
+  textPrimary: '#09090B',
+  textSecondary: '#52525B',
+  // Was #A1A1AA (2.6:1 on white). Riders read this in full sun.
+  textMuted: '#6B6B75',
   bgMuted: '#F4F4F5',
-  error: '#ba1a1a',
+  error: '#BA1A1A',
   errorBg: '#ffdad6',
-  success: '#178b1f',
+  success: '#178B1F',
 } as const;
 
 // Order/run/stop status tone table -- reused everywhere a status pill

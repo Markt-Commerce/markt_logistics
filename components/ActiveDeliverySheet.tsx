@@ -1,7 +1,7 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from './Icon';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import React, { useMemo, useState } from 'react';
-import { Image, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Image, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { DeliveryStop } from '../types';
 import Button from './Button';
 import SectionHeader from './SectionHeader';
@@ -69,7 +69,17 @@ export default function ActiveDeliverySheet({
   reference,
   parcel,
 }: ActiveDeliverySheetProps) {
-  const snapPoints = useMemo(() => ['22%', '82%'], []);
+  // The resting height is the summary's own -- the next stop, its
+  // directions and the slider -- plus the tab bar drawn over the sheet.
+  // A fixed 22% stopped short of all three, so the one control a rider
+  // needs right now sat under the tab bar until they dragged it up.
+  const [summaryHeight, setSummaryHeight] = useState(0);
+  const snapPoints = useMemo(() => {
+    const screen = Dimensions.get('window').height;
+    if (!summaryHeight) return ['34%', '82%'];
+    const resting = Math.min(summaryHeight + TAB_BAR_HEIGHT + 28, screen * 0.6);
+    return [resting, '82%'];
+  }, [summaryHeight]);
   const [busyStopId, setBusyStopId] = useState<string | null>(null);
 
   // The currently actionable stop -- adapters (assignmentToStops/
@@ -77,6 +87,9 @@ export default function ActiveDeliverySheet({
   // actually next, respecting each flow's own gating rules.
   const nextStop = stops.find((s) => s.onPrimaryAction);
   const doneCount = stops.filter((s) => isDone(s.status)).length;
+  // Once collected, "check these before you accept" is advice for a
+  // moment that has passed; the list is still worth having at the door.
+  const collected = stops.some((s) => s.kind === 'pickup' && isDone(s.status));
 
   const runStopAction = async (stop: DeliveryStop) => {
     if (!stop.onPrimaryAction || busyStopId) return;
@@ -122,7 +135,13 @@ export default function ActiveDeliverySheet({
           ) : undefined
         }
       >
-      <View style={styles.summary}>
+      <View
+        style={styles.summary}
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (Math.abs(h - summaryHeight) > 4) setSummaryHeight(h);
+        }}
+      >
         <Text style={styles.headerTitle}>{headerTitle}</Text>
         {!!headerSubtitle && <Text style={styles.headerSubtitle}>{headerSubtitle}</Text>}
 
@@ -170,7 +189,7 @@ export default function ActiveDeliverySheet({
                   accessibilityLabel={`Directions to ${nextStop.title}`}
                   hitSlop={8}
                 >
-                  <MaterialIcons name="directions" size={15} color={colors.primary} />
+                  <Icon name="directions" size={15} color={colors.primaryText} />
                   <Text style={styles.directionsText}>Directions</Text>
                 </Pressable>
               )}
@@ -221,7 +240,9 @@ export default function ActiveDeliverySheet({
             {!!parcel?.length && (
               <>
                 <Text style={styles.parcelTitle}>
-                  Check these before you accept the parcel
+                  {collected
+                    ? 'In the parcel'
+                    : 'Check these before you accept the parcel'}
                 </Text>
                 {parcel.map((line, index) => (
                   <View key={`${line.name}-${index}`} style={styles.parcelLine}>
@@ -258,7 +279,7 @@ export default function ActiveDeliverySheet({
                   ]}
                 >
                   {done ? (
-                    <MaterialIcons name="check" size={14} color="#fff" />
+                    <Icon name="check" size={14} color="#fff" />
                   ) : stop.image ? (
                     // The shop itself. A rider pulling up to a row of
                     // stalls is matching a picture, not reading a name --
@@ -266,7 +287,7 @@ export default function ActiveDeliverySheet({
                     // pickup on the route.
                     <Image source={{ uri: stop.image }} style={styles.markerImage} />
                   ) : (
-                    <MaterialIcons
+                    <Icon
                       name={stop.kind === 'pickup' ? 'storefront' : 'person-pin-circle'}
                       size={14}
                       color={isNext ? '#fff' : colors.textSecondary}
@@ -294,7 +315,7 @@ export default function ActiveDeliverySheet({
                       accessibilityLabel={`Call ${stop.title}`}
                       hitSlop={8}
                     >
-                      <MaterialIcons name="call" size={15} color={colors.primary} />
+                      <Icon name="call" size={15} color={colors.primaryText} />
                       <Text style={styles.callText}>Call</Text>
                     </Pressable>
                   )}
@@ -318,7 +339,7 @@ export default function ActiveDeliverySheet({
                       hitSlop={6}
                     >
                       <Text style={styles.stopSubtitleLink}>{stop.subtitle}</Text>
-                      <MaterialIcons name="directions" size={16} color={colors.primary} />
+                      <Icon name="directions" size={16} color={colors.primaryText} />
                     </Pressable>
                   ) : (
                     <Text style={styles.stopSubtitle}>{stop.subtitle}</Text>
@@ -533,7 +554,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.primaryMuted,
   },
-  callText: { ...typography.caption, fontWeight: '700', color: colors.primary },
+  callText: { ...typography.caption, fontWeight: '700', color: colors.primaryText },
   stopKind: {
     ...typography.label,
     fontSize: 10,
@@ -565,7 +586,7 @@ const styles = StyleSheet.create({
     ...typography.bodyBold,
     color: colors.textPrimary,
   },
-  directionsText: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+  directionsText: { ...typography.caption, color: colors.primaryText, fontWeight: '700' },
   directionsRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -575,7 +596,7 @@ const styles = StyleSheet.create({
   },
   stopSubtitleLink: {
     ...typography.caption,
-    color: colors.primary,
+    color: colors.primaryText,
     flexShrink: 1,
     textDecorationLine: 'underline',
   },
@@ -601,7 +622,7 @@ const styles = StyleSheet.create({
   parcelRef: { ...typography.bodyBold, color: colors.textPrimary },
   parcelTitle: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
   parcelLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  parcelQty: { ...typography.bodyBold, color: colors.primary, minWidth: 26 },
+  parcelQty: { ...typography.bodyBold, color: colors.primaryText, minWidth: 26 },
   parcelName: { ...typography.body, color: colors.textPrimary, flex: 1 },
   stopParcel: {
     marginTop: 8,

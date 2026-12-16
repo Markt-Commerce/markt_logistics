@@ -1,10 +1,10 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon, { type IconName } from './Icon';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, typography } from './theme';
 
 interface SectionEmptyProps {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: IconName;
   title: string;
 }
 
@@ -19,7 +19,7 @@ interface SectionEmptyProps {
 export default function SectionEmpty({ icon, title }: SectionEmptyProps) {
   return (
     <View style={styles.container}>
-      <MaterialIcons name={icon} size={28} color={colors.textMuted} />
+      <Icon name={icon} size={28} color={colors.textMuted} />
       <Text style={styles.title}>{title}</Text>
     </View>
   );
