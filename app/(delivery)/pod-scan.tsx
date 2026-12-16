@@ -7,13 +7,13 @@ import {
   Alert,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../components/Button';
-import { colors, radius, typography } from '../../components/theme';
+import CodeInput from '../../components/CodeInput';
+import { colors, typography } from '../../components/theme';
 import apiService from '../../services/api';
 
 
@@ -70,7 +70,7 @@ export default function PodScanScreen() {
         Alert.alert(
           'Delivered',
           result.run_completed
-            ? 'Order confirmed. That was the last one -- run complete!'
+            ? 'Order confirmed. That was the last one—run complete!'
             : 'Order confirmed as delivered.'
         );
       }
@@ -81,7 +81,7 @@ export default function PodScanScreen() {
       // buyer to read it out again when the code was fine all along.
       const offline = /network request failed|failed to fetch|timeout/i.test(String(error?.message));
       const message = offline
-        ? 'We could not reach Markt. Check your signal and try again -- the code is still good.'
+        ? 'We could not reach Markt. Check your signal and try again—the code is still good.'
         : 'That code did not match this order. Check it with the buyer and try again.';
       if (manualMode) setCodeError(message);
       else Alert.alert(offline ? 'No connection' : 'Code did not match', message);
@@ -107,28 +107,26 @@ export default function PodScanScreen() {
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.manualContainer}>
-          <Text style={styles.manualLabel}>Ask the buyer to read out their delivery code</Text>
-          <TextInput
-            style={styles.manualInput}
+          <Text style={styles.manualLabel}>Ask the buyer for the six-digit code in their Markt app.</Text>
+          <CodeInput
             value={manualCode}
-            onChangeText={(v) => {
+            onChange={(v) => {
               setManualCode(v);
               setCodeError(null);
+              // Six digits is the whole code: go, as sign-in does.
+              if (v.length === 6) confirm(v);
             }}
-            placeholder="Delivery code"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={() => manualCode.trim() && confirm(manualCode)}
+            error={!!codeError}
+            editable={!submitting}
+            accessibilityLabel="Buyer's six-digit delivery code"
           />
+          <View style={{ height: 16 }} />
           {codeError && <Text style={styles.codeError}>{codeError}</Text>}
           <Button
             label="Confirm delivery"
             onPress={() => confirm(manualCode)}
             loading={submitting}
-            disabled={!manualCode.trim()}
+            disabled={manualCode.length !== 6}
           />
         </View>
       </SafeAreaView>
@@ -256,17 +254,6 @@ const styles = StyleSheet.create({
   manualLinkOverlayText: { color: '#fff', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
   manualContainer: { flex: 1, padding: 20, backgroundColor: colors.background },
   manualLabel: { ...typography.secondary, color: colors.textSecondary, marginBottom: 16 },
-  manualInput: {
-    backgroundColor: colors.surface,
-    borderRadius: radius,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: colors.textPrimary,
-    marginBottom: 20,
-  },
   permissionButton: { alignSelf: 'stretch' },
   manualLink: { marginTop: 16, alignItems: 'center' },
   manualLinkText: { ...typography.caption, fontWeight: '700', color: colors.primaryText },

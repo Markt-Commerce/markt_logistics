@@ -10,6 +10,7 @@ import ActiveWorkCarousel from '../../components/ActiveWorkCarousel';
 import LiveMap from '../../components/LiveMap';
 import OfferCountdown, { OfferSecondsBadge } from '../../components/OfferCountdown';
 import SectionEmpty from '../../components/SectionEmpty';
+import { summariseWeek } from '../../components/EarningsSummary';
 import { colors, radius, shadow, spacing, TAB_BAR_HEIGHT, typography } from '../../components/theme';
 import { useReportLocation } from '../../hooks/useReportLocation';
 import apiService, { OrderTakenError } from '../../services/api';
@@ -95,6 +96,10 @@ export default function DashboardMapScreen() {
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [tab, setTab] = useState<'orders' | 'runs'>('orders');
   const [acting, setActing] = useState(false);
+  // Today's and this week's pay, from the wallet. Courier apps keep this
+  // in view while working (Uber, DoorDash both do); before, a rider had
+  // to leave the map to find out how the shift was going.
+  const [pay, setPay] = useState<{ today: number; week: number } | null>(null);
   const sheetRef = useRef<BottomSheet>(null);
   // The top stop leaves the online/offline pill showing: it is the one
   // control on this screen a rider needs whatever the sheet is doing.
@@ -164,6 +169,13 @@ export default function DashboardMapScreen() {
   // without a known rider location). Re-runs automatically whenever
   // `isOnline` flips, so toggling online populates the map immediately.
   const load = useCallback(async () => {
+    apiService
+      .getWalletTransactions(1, 50)
+      .then(({ transactions }) => {
+        const week = summariseWeek(transactions);
+        setPay({ today: week.bars[6].amount, week: week.paid });
+      })
+      .catch(() => undefined);
     try {
       const [assignments, currentRun] = await Promise.all([
         apiService.getActiveAssignments().catch((error) => {
@@ -412,6 +424,7 @@ export default function DashboardMapScreen() {
             screen. Wallet, profile and sign-out moved to the tab bar,
             where they are labelled and one tap away rather than hidden
             behind an unlabelled avatar. */}
+        <View style={styles.topRow} pointerEvents="box-none">
         <Pressable
           style={[styles.statusPill, isOnline && styles.statusPillOn]}
           onPress={handleStatusToggle}
@@ -429,6 +442,18 @@ export default function DashboardMapScreen() {
             {isOnline ? "You're online" : "You're offline"}
           </Text>
         </Pressable>
+        {pay && (
+          <Pressable
+            style={styles.payPill}
+            onPress={() => router.push('/(delivery)/earnings')}
+            accessibilityRole="button"
+            accessibilityLabel={`Earned today ${money(pay.today)}. Open earnings.`}
+          >
+            <Text style={styles.payLabel}>Today</Text>
+            <Text style={styles.payValue}>{money(pay.today)}</Text>
+          </Pressable>
+        )}
+        </View>
       </SafeAreaView>
 
       <BottomSheet
@@ -643,8 +668,39 @@ export default function DashboardMapScreen() {
             )}
 
             {!isOnline ? (
-              <View style={styles.section}>
-                <SectionEmpty icon="wifi-off" title="You're offline. Go online to see nearby single orders and batch runs on the map." />
+              // The offline home. It was a grey "you're offline" box and a
+              // small pill in the corner; the one thing a rider opens the
+              // app to do -- start working -- now leads, with how the week
+              // is going beside it.
+              <View style={styles.offlineCard}>
+                <View style={styles.offlineIcon}>
+                  <Icon name="two-wheeler" size={22} color={colors.primaryText} />
+                </View>
+                <Text style={styles.offlineTitle}>Ready to ride?</Text>
+                <Text style={styles.offlineBody}>
+                  Go online to see orders and batched runs near you. Go
+                  offline whenever you like—anything you are carrying stays
+                  yours.
+                </Text>
+                {pay && (
+                  <View style={styles.offlineStats}>
+                    <View style={styles.offlineStat}>
+                      <Text style={styles.offlineStatValue}>{money(pay.today)}</Text>
+                      <Text style={styles.offlineStatLabel}>Today</Text>
+                    </View>
+                    <View style={styles.offlineDivider} />
+                    <View style={styles.offlineStat}>
+                      <Text style={styles.offlineStatValue}>{money(pay.week)}</Text>
+                      <Text style={styles.offlineStatLabel}>Last 7 days</Text>
+                    </View>
+                  </View>
+                )}
+                <Button
+                  label="Go online"
+                  onPress={handleStatusToggle}
+                  loading={isUpdating}
+                  style={{ alignSelf: 'stretch', marginTop: 16 }}
+                />
               </View>
             ) : (
               <>
@@ -804,6 +860,64 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     lineHeight: 18,
   },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 72, // clear of the dev-tools button in debug builds
+  },
+  payPill: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 40,
+    paddingTop: 11,
+    borderRadius: 20,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow,
+  },
+  payLabel: { ...typography.caption, color: colors.textSecondary },
+  payValue: { ...typography.bodyBold, fontSize: 15, color: colors.textPrimary },
+  offlineCard: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius + 4,
+    padding: 20,
+    marginBottom: 32,
+  },
+  offlineIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primaryMuted,
+    marginBottom: 10,
+  },
+  offlineTitle: { ...typography.subtitle, color: colors.textPrimary },
+  offlineBody: {
+    ...typography.secondary,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 20,
+  },
+  offlineStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    marginTop: 16,
+    paddingVertical: 12,
+    borderRadius: radius,
+    backgroundColor: colors.background,
+  },
+  offlineStat: { flex: 1, alignItems: 'center' },
+  offlineStatValue: { ...typography.subtitle, color: colors.textPrimary },
+  offlineStatLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+  offlineDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.border },
   // One card shape for both kinds of work, so a rider comparing a single
   // order against a run is comparing like with like. What it pays is the
   // biggest thing on it, because that is what the decision turns on.

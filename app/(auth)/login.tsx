@@ -42,6 +42,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import Button from "../../components/Button";
+import CodeInput from "../../components/CodeInput";
 import { colors, radius, shadow, spacing, typography } from "../../components/theme";
 import { useAuth } from "../../contexts/auth";
 import apiService from "../../services/api";
@@ -177,8 +178,7 @@ export default function LoginScreen() {
     [fullNumber]
   );
 
-  const onCodeChange = (value: string) => {
-    const next = value.replace(/\D/g, "").slice(0, OTP_LENGTH);
+  const onCodeChange = (next: string) => {
     setCode(next);
     if (next) setError(null);
     // The last digit is the rider saying "go": no need to also find and
@@ -320,46 +320,14 @@ export default function LoginScreen() {
                 )}
               </Text>
 
-              <Pressable
-                style={styles.codeRow}
-                onPress={() => codeInput.current?.focus()}
-                accessible={false}
-              >
-                {Array.from({ length: OTP_LENGTH }, (_, index) => {
-                  const digit = code[index] ?? "";
-                  const current =
-                    index === Math.min(code.length, OTP_LENGTH - 1);
-                  return (
-                    <View
-                      key={index}
-                      style={[
-                        styles.codeBox,
-                        digit ? styles.codeBoxFilled : null,
-                        current && !error ? styles.codeBoxCurrent : null,
-                        error ? styles.codeBoxError : null,
-                      ]}
-                    >
-                      <Text style={styles.codeDigit}>{digit}</Text>
-                    </View>
-                  );
-                })}
-                {/* The real input: invisible, laid over the boxes so a tap
-                    anywhere on them focuses it. */}
-                <TextInput
-                  ref={codeInput}
-                  style={styles.codeInput}
-                  value={code}
-                  onChangeText={onCodeChange}
-                  keyboardType="number-pad"
-                  maxLength={OTP_LENGTH}
-                  textContentType="oneTimeCode"
-                  autoComplete="sms-otp"
-                  autoFocus
-                  caretHidden
-                  editable={!busy}
-                  accessibilityLabel="Six-digit code"
-                />
-              </Pressable>
+              <CodeInput
+                ref={codeInput}
+                value={code}
+                onChange={onCodeChange}
+                error={!!error}
+                editable={!busy}
+                oneTimeCode
+              />
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -527,29 +495,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: spacing.sm,
     marginLeft: -8,
-  },
-  codeRow: { flexDirection: "row", gap: spacing.base },
-  codeBox: {
-    flex: 1,
-    height: 60,
-    borderRadius: radius,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  codeBoxFilled: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
-  },
-  codeBoxCurrent: { borderColor: colors.textPrimary },
-  codeBoxError: { borderColor: colors.error },
-  codeDigit: { fontSize: 22, fontWeight: "700", color: colors.textPrimary },
-  codeInput: {
-    ...StyleSheet.absoluteFill,
-    opacity: 0.011,
-    color: "transparent",
   },
 
   error: {

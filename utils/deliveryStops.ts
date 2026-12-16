@@ -159,7 +159,7 @@ export function runToStops(run: RunDetail, ctx: RunStopsContext): DeliveryStop[]
     if (stop.status === 'pending') {
       primaryActionLabel = 'Slide when you arrive';
       onPrimaryAction = () => ctx.onArrive(stop.seller_id);
-      hint = 'Slide this at the shop. Stops can be done in any order -- take whichever is nearest.';
+      hint = 'Slide this at the shop. Stops can be done in any order—take whichever is nearest.';
     } else if (stop.status === 'arrived') {
       primaryActionLabel = 'Slide to confirm pickup';
       onPrimaryAction = () => ctx.onConfirmPickup(stop.seller_id);
@@ -196,7 +196,7 @@ export function runToStops(run: RunDetail, ctx: RunStopsContext): DeliveryStop[]
       // The backend only issues codes once every pickup on the run is
       // done, so a rider looking at a locked dropoff needs to be told
       // what is holding it rather than left to guess it is broken.
-      hint = 'Collect from every shop on the run first -- delivery codes are issued once you have.';
+      hint = 'Collect from every shop on the run first—delivery codes are issued once you have.';
     }
 
     const addressLine = order.delivery_address
