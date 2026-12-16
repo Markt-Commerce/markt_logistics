@@ -412,11 +412,15 @@ export default function EarningsScreen() {
           {withdrawals.map((w) => (
             <View key={w.id} style={styles.row}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>₦{w.amount.toLocaleString()}</Text>
+                {/* Number(): the API sends "400.00", which printed as is. */}
+                <Text style={styles.rowTitle}>₦{Number(w.amount).toLocaleString()}</Text>
                 <Text style={styles.rowMeta}>
                   {w.accountName ?? 'Bank transfer'}
                   {w.accountNumber ? ` · ${w.accountNumber}` : ''}
                 </Text>
+                {w.status === 'failed' && (
+                  <Text style={styles.rowMeta}>The money is back in your balance.</Text>
+                )}
               </View>
               <StatusPill
                 status={w.status}
