@@ -17,6 +17,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    // The server stopped accepting the token. Clear it locally and go back
+    // to sign-in; no unregisterPush, which would only 401 again.
+    apiService.onUnauthorized(() => {
+      void clearAuthToken();
+      setIsAuthenticated(false);
+    });
+    return () => apiService.onUnauthorized(null);
+  }, []);
+
+  useEffect(() => {
     (async () => {
       try {
         const token = await getAuthToken();
