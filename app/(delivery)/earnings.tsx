@@ -106,6 +106,7 @@ export default function EarningsScreen() {
 
   const [banks, setBanks] = useState<Bank[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
+  const [banksFailed, setBanksFailed] = useState(false);
   const [bankQuery, setBankQuery] = useState('');
   const [withdrawStep, setWithdrawStep] = useState<WithdrawStep>('bank');
   const [selectedBank, setSelectedBank] = useState<Bank | null>(null);
@@ -198,18 +199,26 @@ export default function EarningsScreen() {
     setWithdrawError(null);
   };
 
+  const loadBanks = async () => {
+    setBanksLoading(true);
+    setBanksFailed(false);
+    try {
+      setBanks(await apiService.getBanks());
+    } catch (error) {
+      // Said "No bank matches “”" -- an empty search over an empty
+      // list -- which reads as the rider's mistake. It is ours.
+      console.warn('Error loading banks:', error);
+      setBanksFailed(true);
+    } finally {
+      setBanksLoading(false);
+    }
+  };
+
   const openWithdraw = async () => {
     resetWithdrawForm();
     sheetRef.current?.snapToIndex(0);
     if (banks.length === 0) {
-      setBanksLoading(true);
-      try {
-        setBanks(await apiService.getBanks());
-      } catch (error) {
-        console.error('Error loading banks:', error);
-      } finally {
-        setBanksLoading(false);
-      }
+      await loadBanks();
     }
   };
 
@@ -498,7 +507,14 @@ export default function EarningsScreen() {
               // hundred one-line rows is well within what a ScrollView
               // handles.
               <View style={styles.bankList}>
-                {visibleBanks.length === 0 ? (
+                {banksFailed ? (
+                  <View style={{ alignItems: 'center', gap: 12 }}>
+                    <Text style={styles.bankEmpty}>
+                      We could not load the list of banks.
+                    </Text>
+                    <Button label="Try again" variant="outline" onPress={loadBanks} />
+                  </View>
+                ) : visibleBanks.length === 0 ? (
                   <Text style={styles.bankEmpty}>
                     No bank matches “{bankQuery.trim()}”.
                   </Text>

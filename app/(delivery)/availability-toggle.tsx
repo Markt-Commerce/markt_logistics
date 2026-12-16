@@ -864,7 +864,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingRight: 72, // clear of the dev-tools button in debug builds
+    paddingRight: spacing.screenX,
   },
   payPill: {
     flexDirection: 'row',

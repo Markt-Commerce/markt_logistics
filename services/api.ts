@@ -40,6 +40,15 @@ function normalizePagination(raw: any): Pagination {
   };
 }
 
+/** The API sends UTC timestamps without a zone ("2026-12-16T11:33:30").
+ *  JavaScript reads those as local time, so in Lagos (UTC+1) an earning
+ *  credited a minute ago showed as "1h ago". Mark them UTC; leave anything
+ *  that already carries a zone alone. */
+export function asUtc(value: string | null | undefined): string | null | undefined {
+  if (!value || /([zZ]|[+-]\d{2}:?\d{2})$/.test(value)) return value;
+  return `${value}Z`;
+}
+
 function normalizeTransaction(raw: any): WalletTransaction {
   return {
     id: raw.id,
@@ -49,7 +58,7 @@ function normalizeTransaction(raw: any): WalletTransaction {
     referenceType: raw.reference_type,
     referenceId: raw.reference_id,
     description: raw.description,
-    createdAt: raw.created_at,
+    createdAt: asUtc(raw.created_at) ?? null,
   };
 }
 
@@ -63,7 +72,7 @@ function normalizeWithdrawal(raw: any): Withdrawal {
     accountNumber: raw.account_number,
     paystackTransferRef: raw.paystack_transfer_ref,
     failureReason: raw.failure_reason,
-    createdAt: raw.created_at,
+    createdAt: asUtc(raw.created_at),
   };
 }
 
@@ -424,7 +433,7 @@ class ApiService {
         assignmentId: raw.assignment_id,
         orderId: raw.order_id,
         orderNumber: raw.order_number ?? null,
-        assignedAt: raw.assigned_at ?? null,
+        assignedAt: asUtc(raw.assigned_at) ?? null,
         logisticalStatus: raw.logistical_status ?? null,
         sellerName: raw.seller_name ?? null,
         sellerImage: raw.seller_image ?? null,
