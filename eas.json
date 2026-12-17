@@ -24,7 +24,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://test.api.marktcommerce.com"
+        "EXPO_PUBLIC_API_URL": "https://api.marktcommerce.com"
       }
     },
     "production": {
