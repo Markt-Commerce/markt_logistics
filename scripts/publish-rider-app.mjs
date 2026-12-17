@@ -8,10 +8,16 @@
  * It does, end to end:
  *   1. Builds the app on EAS (Android `preview` profile by default) and waits
  *      for it to finish.
- *   2. Downloads the finished APK.
- *   3. Stages it in the website repo at site/rider-app/app.apk.
- *   4. Rebuilds the site (npm run build:static) so dist/rider-app/ carries it.
+ *   2. Reads the finished build's EAS artifact URL (the APK hosted on EAS).
+ *   3. Writes that URL into the website repo at
+ *      site/rider-app/download-url.txt, so /rider-app redirects straight to
+ *      EAS instead of hosting a copy of the APK on Firebase.
+ *   4. Rebuilds the site (npm run build:static) so dist/rider-app/ points at it.
  *   5. Deploys the site to Firebase Hosting.
+ *
+ * Nothing large is downloaded or uploaded: the ~140 MB APK stays on EAS and the
+ * site just forwards to it. Each publish re-points the redirect at the newest
+ * build's URL (EAS artifact URLs are per build, not a stable "latest" link).
  *
  * Options:
  *   --platform <android|ios>  Default android. iOS is not supported for a
@@ -33,8 +39,7 @@
  * --yes is given.
  */
 import { spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
-import { Readable } from "node:stream";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
@@ -155,19 +160,13 @@ function latestFinishedBuild(platform) {
   return list[0];
 }
 
-async function download(url, dest) {
-  console.log(`\n▸ Downloading APK…\n  ${url}\n  -> ${dest}`);
+// Point the website at the EAS-hosted APK by writing the artifact URL into the
+// site. The site build reads this file and redirects /rider-app to it, so no
+// APK is ever downloaded here or served from Firebase.
+function writeDownloadUrl(url, dest) {
+  console.log(`\n▸ Pointing /rider-app at the EAS build…\n  ${url}\n  -> ${dest}`);
   mkdirSync(dirname(dest), { recursive: true });
-  const res = await fetch(url);
-  if (!res.ok) die(`Download failed: HTTP ${res.status}`);
-  await new Promise((resolveStream, reject) => {
-    const file = createWriteStream(dest);
-    Readable.fromWeb(res.body).pipe(file);
-    file.on("finish", resolveStream);
-    file.on("error", reject);
-  });
-  const mb = (statSync(dest).size / (1024 * 1024)).toFixed(1);
-  console.log(`  saved ${mb} MB`);
+  writeFileSync(dest, `${url}\n`, "utf8");
 }
 
 async function main() {
@@ -204,21 +203,22 @@ async function main() {
   const apkUrl = build?.artifacts?.applicationArchiveUrl;
   if (!apkUrl) die("Finished build has no application archive URL.");
 
-  // 3. Stage the APK in the website.
-  const dest = join(opts.webRepo, "site", "rider-app", "app.apk");
-  await download(apkUrl, dest);
+  // 3. Point the website's /rider-app redirect at the EAS artifact URL.
+  const dest = join(opts.webRepo, "site", "rider-app", "download-url.txt");
+  writeDownloadUrl(apkUrl, dest);
 
   // 4. Rebuild the site.
   run("npm", ["run", "build:static"], opts.webRepo);
 
   // 5. Deploy.
   if (opts.dryRun) {
-    console.log("\n✓ Dry run: built the site with the new APK but skipped deploy.");
-    console.log(`  Staged: ${dest}`);
+    console.log("\n✓ Dry run: built the site pointing at the EAS build but skipped deploy.");
+    console.log(`  Redirect target: ${apkUrl}`);
+    console.log(`  Wrote: ${dest}`);
     return;
   }
   if (!(await confirm(`Deploy to Firebase Hosting (${FIREBASE_PROJECT_ID})?`, opts.yes))) {
-    die("Aborted before deploy. The APK is staged and the site is built; rerun to deploy.");
+    die("Aborted before deploy. The redirect URL is written and the site is built; rerun to deploy.");
   }
   run("npx", ["--yes", "firebase-tools", "deploy", "--only", "hosting", "--project", FIREBASE_PROJECT_ID], opts.webRepo);
 
