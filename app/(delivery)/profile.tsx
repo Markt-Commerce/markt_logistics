@@ -231,8 +231,25 @@ export default function ProfileScreen() {
             title="Earnings"
             subtitle="Your balance, withdrawals and activity"
             onPress={() => router.push('/(delivery)/earnings')}
-            last
+            last={partner?.hasPayoutAccount === undefined}
           />
+          {/* Payment-at-handover only: the server sends hasPayoutAccount just
+              when the pay-at-the-door model is on, so under escrow this row
+              never appears. */}
+          {partner?.hasPayoutAccount !== undefined && (
+            <SettingsRow
+              icon="account-balance"
+              title="Payout account"
+              subtitle={
+                partner.hasPayoutAccount
+                  ? 'Where your delivery earnings are paid'
+                  : 'Set up where you get paid'
+              }
+              value={partner.hasPayoutAccount ? undefined : 'Action needed'}
+              onPress={() => router.push('/(delivery)/payout-account')}
+              last
+            />
+          )}
         </SettingsSection>
 
         <SettingsSection title="Account">

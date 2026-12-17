@@ -13,7 +13,7 @@ import SectionEmpty from '../../components/SectionEmpty';
 import { summariseWeek } from '../../components/EarningsSummary';
 import { colors, radius, shadow, spacing, TAB_BAR_HEIGHT, typography } from '../../components/theme';
 import { useReportLocation } from '../../hooks/useReportLocation';
-import apiService, { OrderTakenError } from '../../services/api';
+import apiService, { OrderTakenError, PayoutAccountRequiredError } from '../../services/api';
 import {
   Assignment,
   AvailableRun,
@@ -317,6 +317,24 @@ export default function DashboardMapScreen() {
     load();
   };
 
+  /** Payment-at-handover: the rider has no payout subaccount, so the server
+   *  won't let them take the job. Explain and send them to set one up. */
+  const promptPayoutSetup = (message: string) => {
+    closePreview();
+    Alert.alert(
+      'Set up your payout account',
+      message ||
+        'Add the bank account where you want to be paid before accepting deliveries.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Set up',
+          onPress: () => router.push('/(delivery)/payout-account'),
+        },
+      ],
+    );
+  };
+
   const handleAcceptOrder = async () => {
     if (selection?.kind !== 'order') return;
     const order = selection.item;
@@ -335,6 +353,8 @@ export default function DashboardMapScreen() {
         setOfferError(error.message);
         setOffer(null);
         load();
+      } else if (error instanceof PayoutAccountRequiredError) {
+        promptPayoutSetup(error.message);
       } else {
         console.error('Error accepting order:', error);
         setOfferError('Could not accept that. Try again.');
@@ -373,9 +393,13 @@ export default function DashboardMapScreen() {
       load();
       router.push({ pathname: '/(delivery)/active-delivery', params: { kind: 'run', id: run.run_id } });
     } catch (error) {
-      console.error('Error accepting run:', error);
-      closePreview();
-      load();
+      if (error instanceof PayoutAccountRequiredError) {
+        promptPayoutSetup(error.message);
+      } else {
+        console.error('Error accepting run:', error);
+        closePreview();
+        load();
+      }
     } finally {
       setActing(false);
     }
