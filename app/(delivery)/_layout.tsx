@@ -83,6 +83,7 @@ export default function DeliveryLayout() {
           delivered occasionally -- not as one of the things they do. */}
       <Tabs.Screen name="jobs" options={{ href: null }} />
       <Tabs.Screen name="edit-profile" options={{ href: null }} />
+      <Tabs.Screen name="payout-account" options={{ href: null }} />
 
       {/* Steps inside a task, not places. Reachable by push, absent from
           the bar -- a rider scanning a customer's code should not be one

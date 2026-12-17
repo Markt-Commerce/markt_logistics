@@ -10,6 +10,7 @@ import {
   Order,
   OrderOffer,
   Pagination,
+  PayoutAccount,
   ResolvedBankAccount,
   RunDetail,
   WalletBalance,
@@ -145,6 +146,9 @@ function normalizePartner(raw: any): DeliveryPartner {
     email: raw.email ?? null,
     phone_number: raw.phone_number ?? null,
     profile_picture: raw.profile_picture ?? null,
+    // Absent on escrow/older servers -> undefined (unknown), not false.
+    hasPayoutAccount:
+      raw.has_payout_account === undefined ? undefined : !!raw.has_payout_account,
   };
 }
 
@@ -158,6 +162,25 @@ export class OrderTakenError extends Error {
     super(message);
     this.name = 'OrderTakenError';
   }
+}
+
+/** Payment-at-handover: the rider tried to accept a job without a Paystack
+ *  payout subaccount. Their share of the at-handover split is paid directly
+ *  to that subaccount, so the server refuses the job until one exists. Its
+ *  own type so the caller can send the rider to payout setup rather than
+ *  show a generic failure. */
+export class PayoutAccountRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PayoutAccountRequiredError';
+  }
+}
+
+/** The server's wording for "rider has no payout subaccount yet", matched
+ *  loosely so a small copy change on the backend doesn't silently stop the
+ *  app from routing to payout setup. */
+function isPayoutRequiredMessage(message?: string): boolean {
+  return typeof message === 'string' && /payout account/i.test(message);
 }
 
 class ApiService {
@@ -405,7 +428,12 @@ class ApiService {
         throw new OrderTakenError(data?.message || 'Someone else took this order');
       }
       if (!response.ok) {
-        throw new Error(`Failed to accept order: ${response.status}`);
+        // Payment-at-handover: no payout subaccount yet -> send them to setup.
+        const data = await response.json().catch(() => ({}));
+        if (isPayoutRequiredMessage(data?.message)) {
+          throw new PayoutAccountRequiredError(data.message);
+        }
+        throw new Error(data?.message || `Failed to accept order: ${response.status}`);
       }
       // DeliveryOrderAcceptResponseSchema only returns {assignment_id,
       // status} -- fetch the full assignment (pickup/dropoff) from the
@@ -616,7 +644,13 @@ class ApiService {
         headers: this.authHeaders(),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Failed to accept run');
+      if (!response.ok) {
+        // Payment-at-handover: no payout subaccount yet -> send them to setup.
+        if (isPayoutRequiredMessage(data?.message)) {
+          throw new PayoutAccountRequiredError(data.message);
+        }
+        throw new Error(data.message || 'Failed to accept run');
+      }
       return data;
     } catch (error) {
       console.error('acceptRun failed:', error);
@@ -869,6 +903,42 @@ class ApiService {
       return normalizeWithdrawal(raw);
     } catch (error) {
       console.error('requestWithdrawal failed:', error);
+      throw error;
+    }
+  }
+
+  /** Payment-at-handover: register the rider's bank account as a Paystack
+   *  payout subaccount. Their share of each at-handover split is paid to it
+   *  directly, so this must be done before the rider can accept jobs. The
+   *  account should be verified first with resolveBankAccount. 409 means it
+   *  is already set up. */
+  async registerPayoutAccount(data: {
+    bankCode: string;
+    accountNumber: string;
+    accountName: string;
+  }): Promise<PayoutAccount> {
+    try {
+      const response = await this.request(`${API_BASE_URL}/partners/me/payout-account`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
+        body: JSON.stringify({
+          bank_code: data.bankCode,
+          account_number: data.accountNumber,
+          account_name: data.accountName,
+        }),
+      });
+      const raw = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(raw?.message || `Could not set up payout account (${response.status})`);
+      }
+      return {
+        riderId: raw.rider_id,
+        subaccountCode: raw.subaccount_code,
+        accountName: raw.account_name,
+        accountNumberMasked: raw.account_number_masked,
+      };
+    } catch (error) {
+      console.error('registerPayoutAccount failed:', error);
       throw error;
     }
   }

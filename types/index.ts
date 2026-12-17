@@ -8,6 +8,18 @@ export interface DeliveryPartner {
   phone_number?: string | null;
   /** URL of the rider's photo, or null if they have not set one. */
   profile_picture?: string | null;
+  /** Payment-at-handover: whether a Paystack payout subaccount is set up.
+   *  `undefined` means the server didn't say (escrow deployment or older
+   *  build) -- treat as unknown, not "missing". */
+  hasPayoutAccount?: boolean;
+}
+
+/** Result of registering a rider's payout (Paystack subaccount). */
+export interface PayoutAccount {
+  riderId: string;
+  subaccountCode: string;
+  accountName: string;
+  accountNumberMasked: string;
 }
 
 // --- Wallet / payout (2026-09-17) ---------------------------------------
