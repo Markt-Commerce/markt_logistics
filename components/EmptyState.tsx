@@ -1,11 +1,11 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon, { type IconName } from './Icon';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Button from './Button';
 import { colors, radius, typography } from './theme';
 
 interface EmptyStateProps {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: IconName;
   title: string;
   subtitle?: string;
   actionLabel?: string;
@@ -17,7 +17,7 @@ export default function EmptyState({ icon, title, subtitle, actionLabel, onActio
   return (
     <View style={styles.container}>
       <View style={styles.iconTile}>
-        <MaterialIcons name={icon} size={32} color={colors.textMuted} />
+        <Icon name={icon} size={32} color={colors.textMuted} />
       </View>
       <Text style={styles.title}>{title}</Text>
       {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}

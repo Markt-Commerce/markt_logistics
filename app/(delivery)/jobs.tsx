@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -162,7 +162,7 @@ export default function JobsScreen() {
                   <Image source={{ uri: item.sellerImage }} style={styles.thumb} />
                 ) : (
                   <View style={[styles.thumb, styles.thumbEmpty]}>
-                    <MaterialIcons name="storefront" size={18} color={colors.textSecondary} />
+                    <Icon name="storefront" size={18} color={colors.textSecondary} />
                   </View>
                 )}
 
@@ -189,7 +189,7 @@ export default function JobsScreen() {
                 <View style={styles.right}>
                   <Text style={styles.pay}>{money(item.earnings)}</Text>
                   {!done && (
-                    <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+                    <Icon name="chevron-right" size={20} color={colors.textMuted} />
                   )}
                 </View>
               </TouchableOpacity>

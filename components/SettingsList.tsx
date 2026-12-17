@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon, { type IconName } from './Icon';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -50,7 +50,7 @@ export function SettingsRow({
   last = false,
   destructive = false,
 }: {
-  icon: React.ComponentProps<typeof MaterialIcons>['name'];
+  icon: IconName;
   title: string;
   /** Only when it says something the label doesn't. Most rows don't. */
   subtitle?: string;
@@ -65,7 +65,7 @@ export function SettingsRow({
   const tint = destructive ? colors.error : colors.textSecondary;
   const body = (
     <>
-      <MaterialIcons name={icon} size={20} color={tint} />
+      <Icon name={icon} size={20} color={tint} />
       <View style={styles.rowBody}>
         <Text style={[styles.rowTitle, destructive && styles.rowTitleBad]}>{title}</Text>
         {!!subtitle && <Text style={styles.rowSubtitle}>{subtitle}</Text>}
@@ -76,7 +76,7 @@ export function SettingsRow({
         </Text>
       )}
       {!!onPress && (
-        <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+        <Icon name="chevron-right" size={20} color={colors.textMuted} />
       )}
     </>
   );

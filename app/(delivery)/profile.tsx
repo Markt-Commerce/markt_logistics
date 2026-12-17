@@ -15,7 +15,7 @@
  * and it is the one thing on this screen a buyer at a gate also sees.
  */
 
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
@@ -43,6 +43,15 @@ const VEHICLE_LABEL: Record<string, string> = {
   CAR: 'Car',
   VAN: 'Van',
 };
+
+/** "2348000000101" -> "+234 800 000 0101": how a Nigerian number is
+ *  written, and how the rider typed it at sign-in. Anything else is
+ *  shown as it came. */
+function formatPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  const m = digits.match(/^234(\d{3})(\d{3})(\d{4})$/);
+  return m ? `+234 ${m[1]} ${m[2]} ${m[3]}` : raw;
+}
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -180,14 +189,14 @@ export default function ProfileScreen() {
               {uploading ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <MaterialIcons name="photo-camera" size={15} color="#fff" />
+                <Icon name="photo-camera" size={15} color="#fff" />
               )}
             </View>
           </Pressable>
 
           <Text style={styles.identityName}>{partner?.name || 'Delivery partner'}</Text>
           {!!partner?.phone_number && (
-            <Text style={styles.identityMeta}>{partner.phone_number}</Text>
+            <Text style={styles.identityMeta}>{formatPhone(partner.phone_number)}</Text>
           )}
 
           {/* Rating and vehicle read as facts about the rider, so they
@@ -195,13 +204,13 @@ export default function ProfileScreen() {
           <View style={styles.chips}>
             {partner?.rating != null && (
               <View style={styles.chip}>
-                <MaterialIcons name="star" size={14} color={colors.primary} />
+                <Icon name="star" size={14} color={colors.primary} fill={colors.primary} />
                 <Text style={styles.chipText}>{partner.rating.toFixed(1)}</Text>
               </View>
             )}
             {!!vehicle && (
               <View style={styles.chip}>
-                <MaterialIcons name="two-wheeler" size={14} color={colors.textSecondary} />
+                <Icon name="two-wheeler" size={14} color={colors.textSecondary} />
                 <Text style={styles.chipText}>{vehicle}</Text>
               </View>
             )}
@@ -268,7 +277,7 @@ const styles = StyleSheet.create({
   // is going" rather than "this is done".
   avatarUploading: { opacity: 0.55 },
   avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { fontSize: 34, fontWeight: '800', color: colors.primary },
+  avatarInitial: { fontSize: 34, fontWeight: '800', color: colors.primaryText },
   avatarBadge: {
     position: 'absolute',
     right: -2,

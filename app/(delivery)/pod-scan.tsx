@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -7,13 +7,13 @@ import {
   Alert,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../components/Button';
-import { colors, radius, typography } from '../../components/theme';
+import CodeInput from '../../components/CodeInput';
+import { colors, typography } from '../../components/theme';
 import apiService from '../../services/api';
 
 
@@ -44,6 +44,7 @@ export default function PodScanScreen() {
   const [manualCode, setManualCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [scanned, setScanned] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   const confirm = async (code: string) => {
     if (!orderId || !code || submitting) return;
@@ -69,13 +70,21 @@ export default function PodScanScreen() {
         Alert.alert(
           'Delivered',
           result.run_completed
-            ? 'Order confirmed. That was the last one -- run complete!'
+            ? 'Order confirmed. That was the last one—run complete!'
             : 'Order confirmed as delivered.'
         );
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error confirming delivery:', error);
-      Alert.alert('Could not confirm', 'That code was rejected. Please try again.');
+      // A dropped connection is not a wrong code, and telling a rider at
+      // the door that the buyer's code "was rejected" has them asking the
+      // buyer to read it out again when the code was fine all along.
+      const offline = /network request failed|failed to fetch|timeout/i.test(String(error?.message));
+      const message = offline
+        ? 'We could not reach Markt. Check your signal and try again—the code is still good.'
+        : 'That code did not match this order. Check it with the buyer and try again.';
+      if (manualMode) setCodeError(message);
+      else Alert.alert(offline ? 'No connection' : 'Code did not match', message);
       setScanned(false);
       setSubmitting(false);
     }
@@ -89,29 +98,35 @@ export default function PodScanScreen() {
 
   if (manualMode) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
+      <SafeAreaView style={styles.manualScreen} edges={['top']}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => setManualMode(false)} style={styles.backButton}>
-            <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+            <Icon name="arrow-back" size={22} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Enter code</Text>
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.manualContainer}>
-          <Text style={styles.manualLabel}>Ask the buyer to read out their delivery code</Text>
-          <TextInput
-            style={styles.manualInput}
+          <Text style={styles.manualLabel}>Ask the buyer for the six-digit code in their Markt app.</Text>
+          <CodeInput
             value={manualCode}
-            onChangeText={setManualCode}
-            placeholder="Delivery code"
-            autoCapitalize="none"
-            autoCorrect={false}
+            onChange={(v) => {
+              setManualCode(v);
+              setCodeError(null);
+              // Six digits is the whole code: go, as sign-in does.
+              if (v.length === 6) confirm(v);
+            }}
+            error={!!codeError}
+            editable={!submitting}
+            accessibilityLabel="Buyer's six-digit delivery code"
           />
+          <View style={{ height: 16 }} />
+          {codeError && <Text style={styles.codeError}>{codeError}</Text>}
           <Button
             label="Confirm delivery"
             onPress={() => confirm(manualCode)}
             loading={submitting}
-            disabled={!manualCode.trim()}
+            disabled={manualCode.length !== 6}
           />
         </View>
       </SafeAreaView>
@@ -130,7 +145,7 @@ export default function PodScanScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.permissionContainer}>
-          <MaterialIcons name="qr-code-scanner" size={48} color={colors.primary} />
+          <Icon name="qr-code-scanner" size={48} color={colors.primary} />
           <Text style={styles.permissionTitle}>Camera access needed</Text>
           <Text style={styles.permissionText}>
             To scan a buyer&apos;s delivery code, Markt Logistics needs camera access.
@@ -159,7 +174,7 @@ export default function PodScanScreen() {
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.overlayHeader}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButtonLight}>
-            <MaterialIcons name="close" size={22} color="#fff" />
+            <Icon name="close" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.overlayTitle}>Scan buyer&apos;s code</Text>
           <View style={{ width: 40 }} />
@@ -183,6 +198,10 @@ export default function PodScanScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
+  // The manual view is a light screen; on the camera's black container the
+  // status bar sat in a black band above it.
+  manualScreen: { flex: 1, backgroundColor: colors.background },
+  codeError: { ...typography.secondary, color: colors.error, marginTop: -4, marginBottom: 12 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -235,20 +254,9 @@ const styles = StyleSheet.create({
   manualLinkOverlayText: { color: '#fff', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
   manualContainer: { flex: 1, padding: 20, backgroundColor: colors.background },
   manualLabel: { ...typography.secondary, color: colors.textSecondary, marginBottom: 16 },
-  manualInput: {
-    backgroundColor: colors.surface,
-    borderRadius: radius,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: colors.textPrimary,
-    marginBottom: 20,
-  },
   permissionButton: { alignSelf: 'stretch' },
   manualLink: { marginTop: 16, alignItems: 'center' },
-  manualLinkText: { ...typography.caption, fontWeight: '700', color: colors.primary },
+  manualLinkText: { ...typography.caption, fontWeight: '700', color: colors.primaryText },
   permissionContainer: { flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
   permissionTitle: { ...typography.title, color: colors.textPrimary, marginTop: 16, marginBottom: 8 },
   permissionText: {

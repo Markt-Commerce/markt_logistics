@@ -1,6 +1,5 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import BottomSheet, { BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
-import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -56,6 +55,10 @@ function initials(name: string): string {
 }
 
 function labelFor(tx: WalletTransaction): string {
+  // A transfer that did not go through is credited back as an adjustment
+  // (markt_python app/wallet/services.py). "Adjustment" alone does not tell
+  // a rider their withdrawal bounced and the money is safe.
+  if (tx.description?.startsWith('Withdrawal failed')) return 'Withdrawal returned';
   return (
     REFERENCE_LABELS[tx.referenceType] ??
     tx.description ??
@@ -89,8 +92,16 @@ function whenFor(iso: string | null): string {
  * nothing rider-specific on the backend beyond which FK a DeliveryUser's
  * wallet row uses.
  */
+/** A withdrawal is money, not a parcel: "completed" means it reached the
+ *  bank, which the delivery wording ("Delivered") would get wrong. */
+const WITHDRAWAL_LABEL: Partial<Record<string, string>> = {
+  pending: 'Requested',
+  processing: 'On its way',
+  completed: 'Paid out',
+  failed: 'Failed',
+};
+
 export default function EarningsScreen() {
-  const router = useRouter();
   const [balance, setBalance] = useState<number | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
@@ -99,6 +110,7 @@ export default function EarningsScreen() {
 
   const [banks, setBanks] = useState<Bank[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
+  const [banksFailed, setBanksFailed] = useState(false);
   const [bankQuery, setBankQuery] = useState('');
   const [withdrawStep, setWithdrawStep] = useState<WithdrawStep>('bank');
   const [selectedBank, setSelectedBank] = useState<Bank | null>(null);
@@ -107,6 +119,7 @@ export default function EarningsScreen() {
   const [amount, setAmount] = useState('');
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const sheetRef = useRef<BottomSheet>(null);
 
@@ -184,6 +197,7 @@ export default function EarningsScreen() {
     setSelectedBank(null);
     setAccountNumber('');
     setResolvedName(null);
+    setVerifyError(null);
     setAmount('');
     // Otherwise reopening the sheet shows last time's search still
     // applied, over a list that looks like it is missing most banks.
@@ -191,18 +205,26 @@ export default function EarningsScreen() {
     setWithdrawError(null);
   };
 
+  const loadBanks = async () => {
+    setBanksLoading(true);
+    setBanksFailed(false);
+    try {
+      setBanks(await apiService.getBanks());
+    } catch (error) {
+      // Said "No bank matches “”" -- an empty search over an empty
+      // list -- which reads as the rider's mistake. It is ours.
+      console.warn('Error loading banks:', error);
+      setBanksFailed(true);
+    } finally {
+      setBanksLoading(false);
+    }
+  };
+
   const openWithdraw = async () => {
     resetWithdrawForm();
     sheetRef.current?.snapToIndex(0);
     if (banks.length === 0) {
-      setBanksLoading(true);
-      try {
-        setBanks(await apiService.getBanks());
-      } catch (error) {
-        console.error('Error loading banks:', error);
-      } finally {
-        setBanksLoading(false);
-      }
+      await loadBanks();
     }
   };
 
@@ -225,6 +247,7 @@ export default function EarningsScreen() {
   const pickBank = (bank: Bank) => {
     setSelectedBank(bank);
     setResolvedName(null);
+    setVerifyError(null);
     setWithdrawStep('details');
   };
 
@@ -232,13 +255,20 @@ export default function EarningsScreen() {
     if (!selectedBank || accountNumber.length < 10) return;
     setVerifying(true);
     setResolvedName(null);
+    setVerifyError(null);
+    // Said on screen either way. A failed lookup used to only reach the
+    // console, so the button stopped spinning and nothing else happened.
+    const notFound = 'We could not verify that account. Check the number and the bank, then try again.';
     try {
       const resolved = await apiService.resolveBankAccount(accountNumber, selectedBank.code);
       if (resolved.resolved && resolved.accountName) {
         setResolvedName(resolved.accountName);
+      } else {
+        setVerifyError(notFound);
       }
     } catch (error) {
-      console.error('Error resolving account:', error);
+      console.warn('Error resolving account:', error);
+      setVerifyError(notFound);
     } finally {
       setVerifying(false);
     }
@@ -278,16 +308,9 @@ export default function EarningsScreen() {
           apps read as one product. */}
       <View style={styles.hero}>
         <View style={styles.heroBar}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <MaterialIcons name="arrow-back" size={22} color="#fff" />
-          </TouchableOpacity>
+          {/* A tab, so nothing to go back to: the arrow that was here
+              sent riders to whichever tab they had last been on. */}
           <Text style={styles.heroTitle}>Earnings</Text>
-          <View style={{ width: 36 }} />
         </View>
 
         {/* Centred, and the balance is the thing -- same shape as the
@@ -312,7 +335,7 @@ export default function EarningsScreen() {
             accessibilityRole="button"
             accessibilityState={{ disabled: !canWithdraw }}
           >
-            <MaterialIcons
+            <Icon
               name="account-balance"
               size={17}
               color={canWithdraw ? colors.primary : 'rgba(255,255,255,0.75)'}
@@ -340,7 +363,13 @@ export default function EarningsScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
       >
-        <EarningsSummary transactions={transactions} />
+        {/* Not before the first load: an empty list here reads as "you
+            earned nothing this week" to a rider who was just paid. */}
+        {loading ? (
+          <ActivityIndicator color={colors.primary} style={styles.summaryLoading} />
+        ) : (
+          <EarningsSummary transactions={transactions} />
+        )}
 
         {/* Two tabs, not two stacked lists. Withdrawals and activity are
             alternative views of the same money, and stacked they meant
@@ -367,7 +396,7 @@ export default function EarningsScreen() {
                       active && styles.segmentCountTextOn,
                     ]}
                   >
-                    {count}
+                    {loading ? '–' : count}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -383,13 +412,20 @@ export default function EarningsScreen() {
           {withdrawals.map((w) => (
             <View key={w.id} style={styles.row}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>₦{w.amount.toLocaleString()}</Text>
+                {/* Number(): the API sends "400.00", which printed as is. */}
+                <Text style={styles.rowTitle}>₦{Number(w.amount).toLocaleString()}</Text>
                 <Text style={styles.rowMeta}>
                   {w.accountName ?? 'Bank transfer'}
                   {w.accountNumber ? ` · ${w.accountNumber}` : ''}
                 </Text>
+                {w.status === 'failed' && (
+                  <Text style={styles.rowMeta}>The money is back in your balance.</Text>
+                )}
               </View>
-              <StatusPill status={w.status} />
+              <StatusPill
+                status={w.status}
+                label={WITHDRAWAL_LABEL[w.status] ?? undefined}
+              />
             </View>
           ))}
           </View>
@@ -411,7 +447,7 @@ export default function EarningsScreen() {
                     credit ? styles.txIconCredit : styles.txIconDebit,
                   ]}
                 >
-                  <MaterialIcons
+                  <Icon
                     name={credit ? 'arrow-downward' : 'arrow-upward'}
                     size={16}
                     color={credit ? colors.success : colors.textSecondary}
@@ -466,7 +502,7 @@ export default function EarningsScreen() {
             {/* 284 banks, alphabetically. Without this the list opens on
                 "5TT MFB" and finding GTBank is a scroll, not a task. */}
             <View style={styles.searchRow}>
-              <MaterialIcons name="search" size={18} color={colors.textMuted} />
+              <Icon name="search" size={18} color={colors.textMuted} />
               <BottomSheetTextInput
                 value={bankQuery}
                 onChangeText={setBankQuery}
@@ -479,7 +515,7 @@ export default function EarningsScreen() {
               />
               {bankQuery.length > 0 && (
                 <TouchableOpacity onPress={() => setBankQuery('')} hitSlop={8}>
-                  <MaterialIcons name="close" size={18} color={colors.textMuted} />
+                  <Icon name="close" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
               )}
             </View>
@@ -495,7 +531,14 @@ export default function EarningsScreen() {
               // hundred one-line rows is well within what a ScrollView
               // handles.
               <View style={styles.bankList}>
-                {visibleBanks.length === 0 ? (
+                {banksFailed ? (
+                  <View style={{ alignItems: 'center', gap: 12 }}>
+                    <Text style={styles.bankEmpty}>
+                      We could not load the list of banks.
+                    </Text>
+                    <Button label="Try again" variant="outline" onPress={loadBanks} />
+                  </View>
+                ) : visibleBanks.length === 0 ? (
                   <Text style={styles.bankEmpty}>
                     No bank matches “{bankQuery.trim()}”.
                   </Text>
@@ -524,7 +567,7 @@ export default function EarningsScreen() {
                       <Text style={styles.bankName} numberOfLines={1}>
                         {bank.name}
                       </Text>
-                      <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+                      <Icon name="chevron-right" size={20} color={colors.textMuted} />
                     </TouchableOpacity>
                   ))
                 )}
@@ -534,7 +577,7 @@ export default function EarningsScreen() {
         ) : (
           <BottomSheetView style={styles.sheetHeader}>
             <TouchableOpacity onPress={() => setWithdrawStep('bank')} style={styles.backRow}>
-              <MaterialIcons name="arrow-back" size={18} color={colors.textSecondary} />
+              <Icon name="arrow-back" size={18} color={colors.textSecondary} />
               <Text style={styles.backText}>{selectedBank?.name}</Text>
             </TouchableOpacity>
 
@@ -545,6 +588,7 @@ export default function EarningsScreen() {
               onChangeText={(text) => {
                 setAccountNumber(text);
                 setResolvedName(null);
+                setVerifyError(null);
               }}
               keyboardType="number-pad"
               maxLength={10}
@@ -558,9 +602,10 @@ export default function EarningsScreen() {
               variant="outline"
               style={{ marginTop: 10 }}
             />
+            {!!verifyError && <Text style={styles.inputError}>{verifyError}</Text>}
             {resolvedName && (
               <View style={styles.resolvedRow}>
-                <MaterialIcons name="check-circle" size={16} color={colors.success} />
+                <Icon name="check-circle" size={16} color={colors.success} />
                 <Text style={styles.resolvedText}>{resolvedName}</Text>
               </View>
             )}
@@ -614,6 +659,7 @@ export default function EarningsScreen() {
 }
 
 const styles = StyleSheet.create({
+  summaryLoading: { height: 180 },
   // The safe-area inset is painted in the container's own colour. White
   // put a white band above the orange hero, which the shopper wallet does
   // not have -- there the colour runs under the status bar.
@@ -628,16 +674,8 @@ const styles = StyleSheet.create({
   heroBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 48,
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
     justifyContent: 'center',
+    height: 48,
   },
   heroTitle: { ...typography.subtitle, color: '#fff' },
   heroBody: { alignItems: 'center', paddingTop: spacing.sm },
@@ -669,7 +707,7 @@ const styles = StyleSheet.create({
   heroActionOff: {
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  heroActionText: { ...typography.bodyBold, fontSize: 15, color: colors.primary },
+  heroActionText: { ...typography.bodyBold, fontSize: 15, color: colors.primaryText },
   heroActionTextOff: { color: 'rgba(255,255,255,0.75)' },
   heroHint: {
     ...typography.caption,
@@ -775,7 +813,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 18,
   },
-  amountAll: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+  amountAll: { ...typography.caption, color: colors.primaryText, fontWeight: '700' },
   inputBad: { borderColor: colors.error },
   inputError: { ...typography.caption, color: colors.error, marginTop: 6 },
   bankMono: {
@@ -786,7 +824,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bankMonoText: { ...typography.caption, color: colors.primary, fontWeight: '800' },
+  bankMonoText: { ...typography.caption, color: colors.primaryText, fontWeight: '800' },
   bankRow: {
     flexDirection: 'row',
     alignItems: 'center',

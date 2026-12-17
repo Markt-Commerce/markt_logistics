@@ -21,13 +21,14 @@
  *    the code boxes.
  */
 
-import { MaterialIcons } from "@expo/vector-icons";
+import Icon from '../../components/Icon';
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -41,6 +42,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import Button from "../../components/Button";
+import CodeInput from "../../components/CodeInput";
 import { colors, radius, shadow, spacing, typography } from "../../components/theme";
 import { useAuth } from "../../contexts/auth";
 import apiService from "../../services/api";
@@ -84,6 +86,21 @@ function normalisePhone(raw: string): string {
   return raw.replace(/\D/g, "").replace(/^0+/, "");
 }
 
+/** Where the code went, in the rider's words.
+ *
+ * The server sends the code by SMS or, failing that, to the rider's email,
+ * and says which: "OTP sent by SMS to the number ending 0101" or "OTP sent
+ * to k***@example.com". The screen used to say "Sent to <number>" either
+ * way, so a rider whose code went to email sat waiting for a text. */
+function describeDelivery(message?: string): string | null {
+  const text = (message ?? "").trim();
+  const sms = text.match(/number ending\s+(\d+)/i);
+  if (sms) return `We texted a code to the number ending ${sms[1]}.`;
+  const email = text.match(/sent to\s+(\S+@\S+)/i);
+  if (email) return `We emailed a code to ${email[1]}. Check your inbox.`;
+  return null;
+}
+
 function formatCountdown(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
@@ -99,8 +116,13 @@ export default function LoginScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [step, setStep] = useState<"phone" | "code">("phone");
-  const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
-  const boxes = useRef<(TextInput | null)[]>([]);
+  // One input holds the whole code; the six boxes are drawn from it.
+  // Six separate inputs had to hand focus along on every keystroke, and a
+  // fast typist -- or an SMS autofill, which arrives as one burst -- got
+  // ahead of that and lost digits.
+  const [code, setCode] = useState("");
+  const codeInput = useRef<TextInput | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
@@ -108,7 +130,6 @@ export default function LoginScreen() {
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   const phoneValid = phone.length === country.dialLength;
-  const code = digits.join("");
   const codeComplete = code.length === OTP_LENGTH;
   const fullNumber = `${country.code}${phone}`.replace("+", "");
 
@@ -140,6 +161,7 @@ export default function LoginScreen() {
           );
           return;
         }
+        setSentTo(describeDelivery(response.message));
         setSecondsLeft(RESEND_SECONDS);
         setStep("code");
         // Moving to the next screen is the confirmation. An alert saying
@@ -156,51 +178,28 @@ export default function LoginScreen() {
     [fullNumber]
   );
 
-  /** Accepts one digit, or a whole pasted code. */
-  const onDigitChange = (index: number, value: string) => {
-    const incoming = value.replace(/\D/g, "");
-    if (!incoming) {
-      const next = [...digits];
-      next[index] = "";
-      setDigits(next);
-      return;
-    }
-
-    const next = [...digits];
-    // A paste (or an SMS autofill) arrives as several characters at once and
-    // fills from here onwards, rather than being truncated to the first.
-    for (let i = 0; i < incoming.length && index + i < OTP_LENGTH; i++) {
-      next[index + i] = incoming[i];
-    }
-    setDigits(next);
-    setError(null);
-
-    const landed = Math.min(index + incoming.length, OTP_LENGTH - 1);
-    boxes.current[landed]?.focus();
+  const onCodeChange = (next: string) => {
+    setCode(next);
+    if (next) setError(null);
+    // The last digit is the rider saying "go": no need to also find and
+    // tap a button with a parcel in the other hand.
+    if (next.length === OTP_LENGTH && !busy) verify(next);
   };
 
-  const onDigitKey = (index: number, key: string) => {
-    if (key !== "Backspace" || digits[index] || index === 0) return;
-    const next = [...digits];
-    next[index - 1] = "";
-    setDigits(next);
-    boxes.current[index - 1]?.focus();
-  };
-
-  const verify = async () => {
-    if (!codeComplete) return;
+  const verify = async (entered: string = code) => {
+    if (entered.length !== OTP_LENGTH) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await apiService.login(fullNumber, code);
+      const response = await apiService.login(fullNumber, entered);
       await AsyncStorage.setItem("partner", JSON.stringify(response.partner));
       await signIn(response.access_token);
       router.replace("/(delivery)/availability-toggle");
     } catch {
       // Inline, next to the boxes, rather than an alert over them.
       setError("That code did not work. Check it, or send a new one.");
-      setDigits(Array(OTP_LENGTH).fill(""));
-      boxes.current[0]?.focus();
+      setCode("");
+      codeInput.current?.focus();
     } finally {
       setBusy(false);
     }
@@ -208,7 +207,8 @@ export default function LoginScreen() {
 
   const backToPhone = () => {
     setStep("phone");
-    setDigits(Array(OTP_LENGTH).fill(""));
+    setCode("");
+    setSentTo(null);
     setError(null);
     setSecondsLeft(0);
   };
@@ -227,16 +227,27 @@ export default function LoginScreen() {
           {step === "phone" ? (
             <>
               <View style={styles.brand}>
-                <View style={styles.mark}>
-                  <MaterialIcons name="delivery-dining" size={30} color="#fff" />
+                <View style={styles.lockup}>
+                  <Image
+                    source={require("../../assets/images/app-mark.png")}
+                    style={styles.mark}
+                    accessibilityIgnoresInvertColors
+                  />
+                  <View>
+                    <Image
+                      source={require("../../assets/images/markt-wordmark.png")}
+                      style={styles.wordmark}
+                      tintColor={colors.textPrimary}
+                      accessibilityLabel="Markt"
+                    />
+                    <Text style={styles.wordmarkSub}>Rider</Text>
+                  </View>
                 </View>
-                <Text style={styles.wordmark}>Markt</Text>
-                <Text style={styles.wordmarkSub}>Delivery Partner</Text>
               </View>
 
               <Text style={styles.heading}>Sign in to start earning</Text>
               <Text style={styles.sub}>
-                We will text a six-digit code to this number.
+                We will send a six-digit code to sign you in.
               </Text>
 
               <Text style={styles.label}>PHONE NUMBER</Text>
@@ -249,7 +260,7 @@ export default function LoginScreen() {
                 >
                   <Text style={styles.flag}>{country.flag}</Text>
                   <Text style={styles.dial}>{country.code}</Text>
-                  <MaterialIcons name="expand-more" size={18} color={colors.textMuted} />
+                  <Icon name="expand-more" size={18} color={colors.textMuted} />
                 </Pressable>
                 <TextInput
                   style={[styles.input, styles.flex]}
@@ -279,7 +290,7 @@ export default function LoginScreen() {
                 disabled={!phoneValid}
                 style={styles.cta}
                 icon={
-                  <MaterialIcons name="arrow-forward" size={18} color="#fff" />
+                  <Icon name="arrow-forward" size={18} color="#fff" />
                 }
               />
 
@@ -296,48 +307,33 @@ export default function LoginScreen() {
                 accessibilityLabel="Back to phone number"
                 hitSlop={8}
               >
-                <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+                <Icon name="arrow-back" size={22} color={colors.textPrimary} />
               </Pressable>
 
               <Text style={styles.heading}>Enter your code</Text>
               <Text style={styles.sub}>
-                Sent to <Text style={styles.subStrong}>{country.code} {phone}</Text>
+                {sentTo ?? "We sent it to"}{" "}
+                {!sentTo && (
+                  <Text style={styles.subStrong}>
+                    {country.code} {phone}
+                  </Text>
+                )}
               </Text>
 
-              <View style={styles.codeRow}>
-                {digits.map((digit, index) => (
-                  <TextInput
-                    key={index}
-                    ref={(el) => {
-                      boxes.current[index] = el;
-                    }}
-                    style={[
-                      styles.codeBox,
-                      digit ? styles.codeBoxFilled : null,
-                      error ? styles.codeBoxError : null,
-                    ]}
-                    keyboardType="number-pad"
-                    // Long enough to receive a pasted code; onDigitChange
-                    // spreads it across the boxes.
-                    maxLength={OTP_LENGTH}
-                    value={digit}
-                    onChangeText={(v) => onDigitChange(index, v)}
-                    onKeyPress={(e) => onDigitKey(index, e.nativeEvent.key)}
-                    textContentType="oneTimeCode"
-                    autoComplete="sms-otp"
-                    autoFocus={index === 0}
-                    selectTextOnFocus
-                    editable={!busy}
-                    accessibilityLabel={`Digit ${index + 1} of ${OTP_LENGTH}`}
-                  />
-                ))}
-              </View>
+              <CodeInput
+                ref={codeInput}
+                value={code}
+                onChange={onCodeChange}
+                error={!!error}
+                editable={!busy}
+                oneTimeCode
+              />
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
               <Button
                 label="Verify and continue"
-                onPress={verify}
+                onPress={() => verify()}
                 loading={busy}
                 disabled={!codeComplete}
                 style={styles.cta}
@@ -382,7 +378,7 @@ export default function LoginScreen() {
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Country</Text>
             <Pressable onPress={() => setPickerOpen(false)} hitSlop={8}>
-              <MaterialIcons name="close" size={22} color={colors.textPrimary} />
+              <Icon name="close" size={22} color={colors.textPrimary} />
             </Pressable>
           </View>
           <FlatList
@@ -403,7 +399,7 @@ export default function LoginScreen() {
                   <Text style={styles.countryName}>{item.name}</Text>
                   <Text style={styles.countryDial}>{item.code}</Text>
                   {selected ? (
-                    <MaterialIcons name="check" size={20} color={colors.primary} />
+                    <Icon name="check" size={20} color={colors.primaryText} />
                   ) : null}
                 </Pressable>
               );
@@ -432,22 +428,13 @@ const styles = StyleSheet.create({
   },
 
   brand: { alignItems: "flex-start", marginBottom: spacing.lg },
-  mark: {
-    width: 56,
-    height: 56,
-    borderRadius: radius,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  wordmark: {
-    ...typography.title,
-    fontSize: 26,
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-  },
+  lockup: { flexDirection: "row", alignItems: "center", gap: 12 },
+  mark: { width: 52, height: 52, borderRadius: 12 },
+  // The web's wordmark mask, 649x196.
+  wordmark: { height: 26, width: (26 * 649) / 196 },
   wordmarkSub: {
-    ...typography.secondary,
+    ...typography.caption,
+    fontWeight: "600",
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -509,24 +496,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     marginLeft: -8,
   },
-  codeRow: { flexDirection: "row", gap: spacing.base },
-  codeBox: {
-    flex: 1,
-    height: 60,
-    borderRadius: radius,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    textAlign: "center",
-    fontSize: 22,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  codeBoxFilled: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
-  },
-  codeBoxError: { borderColor: colors.error },
 
   error: {
     ...typography.secondary,
@@ -539,7 +508,7 @@ const styles = StyleSheet.create({
   resendAction: {
     ...typography.bodyBold,
     fontSize: 14,
-    color: colors.primary,
+    color: colors.primaryText,
   },
   changeNumber: {
     ...typography.secondary,

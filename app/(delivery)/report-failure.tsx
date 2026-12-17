@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from '../../components/Icon';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -109,7 +109,7 @@ export default function ReportFailureScreen() {
           accessibilityLabel="Back"
           hitSlop={8}
         >
-          <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+          <Icon name="arrow-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Report failed delivery</Text>
         <View style={{ width: 40 }} />

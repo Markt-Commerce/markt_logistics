@@ -40,6 +40,15 @@ function normalizePagination(raw: any): Pagination {
   };
 }
 
+/** The API sends UTC timestamps without a zone ("2026-12-16T11:33:30").
+ *  JavaScript reads those as local time, so in Lagos (UTC+1) an earning
+ *  credited a minute ago showed as "1h ago". Mark them UTC; leave anything
+ *  that already carries a zone alone. */
+export function asUtc(value: string | null | undefined): string | null | undefined {
+  if (!value || /([zZ]|[+-]\d{2}:?\d{2})$/.test(value)) return value;
+  return `${value}Z`;
+}
+
 function normalizeTransaction(raw: any): WalletTransaction {
   return {
     id: raw.id,
@@ -49,7 +58,7 @@ function normalizeTransaction(raw: any): WalletTransaction {
     referenceType: raw.reference_type,
     referenceId: raw.reference_id,
     description: raw.description,
-    createdAt: raw.created_at,
+    createdAt: asUtc(raw.created_at) ?? null,
   };
 }
 
@@ -63,7 +72,7 @@ function normalizeWithdrawal(raw: any): Withdrawal {
     accountNumber: raw.account_number,
     paystackTransferRef: raw.paystack_transfer_ref,
     failureReason: raw.failure_reason,
-    createdAt: raw.created_at,
+    createdAt: asUtc(raw.created_at),
   };
 }
 
@@ -160,13 +169,37 @@ class ApiService {
     this.sessionToken = token;
   }
 
+  private unauthorizedListener: (() => void) | null = null;
+
+  /** Called once when the server stops accepting the rider's token
+   *  (expired, revoked, or the account was reset), so the app can send
+   *  them back to sign in instead of sitting "online" with every request
+   *  failing and an empty list that looks like there is no work. */
+  onUnauthorized(listener: (() => void) | null) {
+    this.unauthorizedListener = listener;
+  }
+
+  private async request(input: string, init?: RequestInit): Promise<Response> {
+    const response = await fetch(input, init);
+    const sentToken = Boolean(
+      init?.headers && (init.headers as Record<string, string>).Authorization,
+    );
+    // Only for requests that carried the token: a wrong OTP at sign-in can
+    // also be a 401, and that must not look like an expired session.
+    if (response.status === 401 && sentToken && this.sessionToken) {
+      this.sessionToken = null;
+      this.unauthorizedListener?.();
+    }
+    return response;
+  }
+
   private authHeaders() {
     return { Authorization: `Bearer ${this.sessionToken}` };
   }
 
   async sendOtp(phoneNumber: string): Promise<{ message: string; status: string }> {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/otp`, {
+      const response = await this.request(`${API_BASE_URL}/auth/otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone_number: phoneNumber }),
@@ -186,7 +219,7 @@ class ApiService {
 
   async login(phone: string, otp: string): Promise<LoginResponse> {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      const response = await this.request(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone_number: phone, otp }),
@@ -211,7 +244,7 @@ class ApiService {
    * start to fill those in. */
   async getCurrentPartner(): Promise<DeliveryPartner> {
     try {
-      const response = await fetch(`${API_BASE_URL}/partners/me`, {
+      const response = await this.request(`${API_BASE_URL}/partners/me`, {
         headers: this.authHeaders(),
       });
       if (!response.ok) {
@@ -232,7 +265,7 @@ class ApiService {
     email?: string;
     vehicleType?: string;
   }): Promise<DeliveryPartner> {
-    const response = await fetch(`${API_BASE_URL}/partners/me`, {
+    const response = await this.request(`${API_BASE_URL}/partners/me`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
       body: JSON.stringify({
@@ -260,7 +293,7 @@ class ApiService {
     // See utils/formDataFile.ts.
     appendLocalFile(form, 'file', uri, uri.split('/').pop() || 'photo.jpg');
 
-    const response = await fetch(`${API_BASE_URL}/partners/me/photo`, {
+    const response = await this.request(`${API_BASE_URL}/partners/me/photo`, {
       method: 'POST',
       // No Content-Type: fetch sets the multipart boundary itself, and
       // setting it by hand produces a body the server cannot parse.
@@ -280,7 +313,7 @@ class ApiService {
     const backendStatus = status === 'ONLINE' ? 'ACTIVE' : 'INACTIVE';
 
     try {
-      const response = await fetch(`${API_BASE_URL}/partners/me/status`, {
+      const response = await this.request(`${API_BASE_URL}/partners/me/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ status: backendStatus }),
@@ -296,7 +329,7 @@ class ApiService {
 
   async reportLocation(location: Location): Promise<void> {
     try {
-      await fetch(`${API_BASE_URL}/partners/me/location`, {
+      await this.request(`${API_BASE_URL}/partners/me/location`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         // DeliveryLocationRequestSchema requires lat/lng, not latitude/longitude.
@@ -314,7 +347,7 @@ class ApiService {
 
   async getAvailableOrders(): Promise<Order[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/orders/available`, {
+      const response = await this.request(`${API_BASE_URL}/orders/available`, {
         headers: this.authHeaders(),
       });
       if (!response.ok) {
@@ -340,7 +373,7 @@ class ApiService {
    * normal thing to happen and not an error worth a crash report.
    */
   async offerOrder(orderId: string): Promise<OrderOffer> {
-    const response = await fetch(`${API_BASE_URL}/orders/${orderId}/offer`, {
+    const response = await this.request(`${API_BASE_URL}/orders/${orderId}/offer`, {
       method: 'POST',
       headers: this.authHeaders(),
     });
@@ -361,7 +394,7 @@ class ApiService {
 
   async acceptOrder(orderId: string): Promise<Assignment | null> {
     try {
-      const response = await fetch(`${API_BASE_URL}/orders/${orderId}/accept`, {
+      const response = await this.request(`${API_BASE_URL}/orders/${orderId}/accept`, {
         method: 'POST',
         headers: this.authHeaders(),
       });
@@ -387,7 +420,7 @@ class ApiService {
 
   async rejectOrder(orderId: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/orders/${orderId}/reject`, {
+      const response = await this.request(`${API_BASE_URL}/orders/${orderId}/reject`, {
         method: 'POST',
         headers: this.authHeaders(),
       });
@@ -411,7 +444,7 @@ class ApiService {
     const params = new URLSearchParams({ page: String(page), per_page: '20' });
     if (status) params.set('status', status);
 
-    const response = await fetch(
+    const response = await this.request(
       `${API_BASE_URL}/assignments/history?${params.toString()}`,
       { headers: this.authHeaders() }
     );
@@ -424,7 +457,7 @@ class ApiService {
         assignmentId: raw.assignment_id,
         orderId: raw.order_id,
         orderNumber: raw.order_number ?? null,
-        assignedAt: raw.assigned_at ?? null,
+        assignedAt: asUtc(raw.assigned_at) ?? null,
         logisticalStatus: raw.logistical_status ?? null,
         sellerName: raw.seller_name ?? null,
         sellerImage: raw.seller_image ?? null,
@@ -437,7 +470,7 @@ class ApiService {
 
   async getActiveAssignments(): Promise<Assignment[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/assignments/active`, {
+      const response = await this.request(`${API_BASE_URL}/assignments/active`, {
         headers: this.authHeaders(),
       });
       if (!response.ok) {
@@ -481,7 +514,7 @@ class ApiService {
     status: string
   ): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/assignments/${assignmentId}/status`, {
+      const response = await this.request(`${API_BASE_URL}/assignments/${assignmentId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ status }),
@@ -504,7 +537,7 @@ class ApiService {
 
   async confirmDelivery(orderId: string, qrCode: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/orders/${orderId}/qr/confirm`, {
+      const response = await this.request(`${API_BASE_URL}/orders/${orderId}/qr/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ order_id: orderId, qr_code: qrCode }),
@@ -538,7 +571,7 @@ class ApiService {
    */
   async getAvailableRuns(searchRadius = 15000): Promise<AvailableRun[]> {
     try {
-      const response = await fetch(
+      const response = await this.request(
         `${API_BASE_URL}/runs/available?search_radius=${searchRadius}`,
         { headers: this.authHeaders() }
       );
@@ -552,7 +585,7 @@ class ApiService {
 
   async getActiveRun(): Promise<RunDetail> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/active`, {
+      const response = await this.request(`${API_BASE_URL}/runs/active`, {
         headers: this.authHeaders(),
       });
       const data = await response.json();
@@ -565,7 +598,7 @@ class ApiService {
 
   async getRunDetail(runId: string): Promise<RunDetail> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/${runId}`, {
+      const response = await this.request(`${API_BASE_URL}/runs/${runId}`, {
         headers: this.authHeaders(),
       });
       const data = await response.json();
@@ -578,7 +611,7 @@ class ApiService {
 
   async acceptRun(runId: string): Promise<{ run_id: string; status: string; assignment_id: number }> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/${runId}/accept`, {
+      const response = await this.request(`${API_BASE_URL}/runs/${runId}/accept`, {
         method: 'POST',
         headers: this.authHeaders(),
       });
@@ -593,7 +626,7 @@ class ApiService {
 
   async rejectRun(runId: string): Promise<void> {
     try {
-      await fetch(`${API_BASE_URL}/runs/${runId}/reject`, {
+      await this.request(`${API_BASE_URL}/runs/${runId}/reject`, {
         method: 'POST',
         headers: this.authHeaders(),
       });
@@ -616,7 +649,7 @@ class ApiService {
     reason?: string
   ): Promise<{ recoveryNeeded: boolean }> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/${runId}/fail`, {
+      const response = await this.request(`${API_BASE_URL}/runs/${runId}/fail`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ reason }),
@@ -634,7 +667,7 @@ class ApiService {
 
   async arriveAtStop(runId: string, sellerId: number): Promise<void> {
     try {
-      await fetch(`${API_BASE_URL}/runs/${runId}/stops/${sellerId}/arrive`, {
+      await this.request(`${API_BASE_URL}/runs/${runId}/stops/${sellerId}/arrive`, {
         method: 'POST',
         headers: this.authHeaders(),
       });
@@ -646,7 +679,7 @@ class ApiService {
 
   async confirmPickupAtStop(runId: string, sellerId: number): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/${runId}/stops/${sellerId}/pickup`, {
+      const response = await this.request(`${API_BASE_URL}/runs/${runId}/stops/${sellerId}/pickup`, {
         method: 'POST',
         headers: this.authHeaders(),
       });
@@ -660,7 +693,7 @@ class ApiService {
 
   async confirmRunOrderPod(runId: string, orderId: string, qrCode: string): Promise<{ run_completed: boolean }> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/${runId}/orders/${orderId}/pod-confirm`, {
+      const response = await this.request(`${API_BASE_URL}/runs/${runId}/orders/${orderId}/pod-confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ qr_code: qrCode }),
@@ -686,7 +719,7 @@ class ApiService {
     reason: DeliveryFailureReason,
     notes?: string
   ): Promise<void> {
-    const response = await fetch(
+    const response = await this.request(
       `${API_BASE_URL}/assignments/${assignmentId}/report-failure`,
       {
         method: 'POST',
@@ -707,7 +740,7 @@ class ApiService {
     notes?: string
   ): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/runs/${runId}/orders/${orderId}/report-failure`, {
+      const response = await this.request(`${API_BASE_URL}/runs/${runId}/orders/${orderId}/report-failure`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ reason, notes }),
@@ -728,7 +761,7 @@ class ApiService {
    * failing sign-in over it would be worse than missing a notification. */
   async registerPushToken(token: string, platform: string): Promise<void> {
     try {
-      await fetch(`${API_HOST}/api/v1/notifications/push-token`, {
+      await this.request(`${API_HOST}/api/v1/notifications/push-token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ token, platform }),
@@ -741,7 +774,7 @@ class ApiService {
   /** Stop pushing to this device, on sign-out. */
   async removePushToken(token: string): Promise<void> {
     try {
-      await fetch(`${API_HOST}/api/v1/notifications/push-token`, {
+      await this.request(`${API_HOST}/api/v1/notifications/push-token`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({ token }),
@@ -755,7 +788,7 @@ class ApiService {
 
   async getWalletBalance(): Promise<WalletBalance> {
     try {
-      const response = await fetch(`${WALLET_BASE_URL}/`, { headers: this.authHeaders() });
+      const response = await this.request(`${WALLET_BASE_URL}/`, { headers: this.authHeaders() });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || `Failed to load wallet balance (${response.status})`);
       return { currency: data.currency, availableBalance: data.available_balance };
@@ -767,7 +800,7 @@ class ApiService {
 
   async getWalletTransactions(page = 1, perPage = 20): Promise<{ transactions: WalletTransaction[]; pagination: Pagination }> {
     try {
-      const response = await fetch(`${WALLET_BASE_URL}/transactions?page=${page}&per_page=${perPage}`, {
+      const response = await this.request(`${WALLET_BASE_URL}/transactions?page=${page}&per_page=${perPage}`, {
         headers: this.authHeaders(),
       });
       const data = await response.json();
@@ -784,7 +817,7 @@ class ApiService {
 
   async getBanks(): Promise<Bank[]> {
     try {
-      const response = await fetch(`${WALLET_BASE_URL}/banks`, { headers: this.authHeaders() });
+      const response = await this.request(`${WALLET_BASE_URL}/banks`, { headers: this.authHeaders() });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || `Failed to load banks (${response.status})`);
       return data.banks || [];
@@ -797,7 +830,7 @@ class ApiService {
   async resolveBankAccount(accountNumber: string, bankCode: string): Promise<ResolvedBankAccount> {
     try {
       const query = new URLSearchParams({ account_number: accountNumber, bank_code: bankCode });
-      const response = await fetch(`${WALLET_BASE_URL}/banks/resolve?${query.toString()}`, {
+      const response = await this.request(`${WALLET_BASE_URL}/banks/resolve?${query.toString()}`, {
         headers: this.authHeaders(),
       });
       const data = await response.json();
@@ -821,7 +854,7 @@ class ApiService {
     accountName: string;
   }): Promise<Withdrawal> {
     try {
-      const response = await fetch(`${WALLET_BASE_URL}/withdraw`, {
+      const response = await this.request(`${WALLET_BASE_URL}/withdraw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.authHeaders() },
         body: JSON.stringify({
@@ -842,7 +875,7 @@ class ApiService {
 
   async getWithdrawals(page = 1, perPage = 20): Promise<{ withdrawals: Withdrawal[]; pagination: Pagination }> {
     try {
-      const response = await fetch(`${WALLET_BASE_URL}/withdrawals?page=${page}&per_page=${perPage}`, {
+      const response = await this.request(`${WALLET_BASE_URL}/withdrawals?page=${page}&per_page=${perPage}`, {
         headers: this.authHeaders(),
       });
       const data = await response.json();

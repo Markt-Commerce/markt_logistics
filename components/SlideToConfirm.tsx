@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from './Icon';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -122,7 +122,7 @@ export default function SlideToConfirm({ label, onConfirm, loading, disabled }: 
           {loading ? (
             <ActivityIndicator color={colors.primary} />
           ) : (
-            <MaterialIcons name="double-arrow" size={22} color={colors.primary} />
+            <Icon name="double-arrow" size={22} color={colors.primary} />
           )}
         </Animated.View>
       </GestureDetector>

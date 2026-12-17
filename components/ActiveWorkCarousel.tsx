@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import Icon from './Icon';
 import React from 'react';
 import { Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -28,7 +28,7 @@ const CARD_WIDTH = Math.min(Dimensions.get('window').width * 0.78, 320);
 const NEXT_MOVE: Record<string, string> = {
   ARRIVED_PICKUP: 'Check the parcel, then confirm pickup',
   PICKED_UP: 'Set off for the buyer',
-  EN_ROUTE_TO_DROPOFF: 'Tap when you reach the door',
+  EN_ROUTE_TO_DROPOFF: 'Ride to the buyer',
   DELIVERED_PENDING_QR: 'Get the buyer’s delivery code',
 };
 
@@ -97,7 +97,7 @@ export default function ActiveWorkCarousel({
                 <Image source={{ uri: assignment.sellerImage }} style={styles.thumb} />
               ) : (
                 <View style={[styles.thumb, styles.thumbEmpty]}>
-                  <MaterialIcons name="storefront" size={18} color={colors.textSecondary} />
+                  <Icon name="storefront" size={18} color={colors.textSecondary} />
                 </View>
               )}
               <View style={{ flex: 1 }}>
@@ -126,7 +126,7 @@ export default function ActiveWorkCarousel({
               <Text style={styles.next} numberOfLines={1}>
                 {nextMove(assignment)}
               </Text>
-              <MaterialIcons name="arrow-forward" size={16} color={colors.primary} />
+              <Icon name="arrow-forward" size={16} color={colors.primaryText} />
             </View>
           </TouchableOpacity>
         ))}
@@ -141,7 +141,7 @@ export default function ActiveWorkCarousel({
           >
             <View style={styles.cardTop}>
               <View style={[styles.thumb, styles.thumbEmpty]}>
-                <MaterialIcons name="local-shipping" size={18} color={colors.primary} />
+                <Icon name="local-shipping" size={18} color={colors.primaryText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.kind}>BATCH RUN</Text>
@@ -164,7 +164,7 @@ export default function ActiveWorkCarousel({
               <Text style={styles.next} numberOfLines={1}>
                 Open the route
               </Text>
-              <MaterialIcons name="arrow-forward" size={16} color={colors.primary} />
+              <Icon name="arrow-forward" size={16} color={colors.primaryText} />
             </View>
           </TouchableOpacity>
         )}
@@ -213,5 +213,5 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  next: { ...typography.caption, color: colors.primary, fontWeight: '700', flex: 1 },
+  next: { ...typography.caption, color: colors.primaryText, fontWeight: '700', flex: 1 },
 });
