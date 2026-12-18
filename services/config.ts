@@ -22,7 +22,7 @@ const UNSET = "SET_ME_BEFORE_RELEASE";
 export const API_HOST =
   CONFIGURED && CONFIGURED !== UNSET
     ? CONFIGURED
-    : "https://test.api.marktcommerce.com";
+    : "https://api.marktcommerce.com";
 
 /** True when a build was made without setting the backend. Nothing here can
  *  guess the right URL, but the app can refuse to be quiet about it. */

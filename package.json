@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "publish:rider-app": "node scripts/publish-rider-app.mjs",
     "release:bump": "node scripts/release.mjs bump",
     "release:announce": "node scripts/release.mjs announce"
   },
